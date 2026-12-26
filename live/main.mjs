@@ -1,3 +1,4 @@
+import demoAssets from './demo-assets.mjs'
 import {session} from '../sessions.mjs'
 import {handle} from '../worker.mjs'
 import {neon} from '@neondatabase/serverless'
@@ -19,6 +20,7 @@ function feed(url,items){
 }
 export default {async fetch(request,env){
  const url=new URL(request.url),{pathname}=url
+ if(Object.hasOwn(demoAssets,pathname))return new Response(Uint8Array.from(atob(demoAssets[pathname]),x=>x.charCodeAt(0)),{headers:{'Content-Type':'image/webp','Cache-Control':'public,max-age=604800','X-Robots-Tag':'noindex'}})
  if(pathname.startsWith('/flags/')&&Object.hasOwn(assets,pathname))return new Response(assets[pathname],{headers:{'Content-Type':'image/svg+xml','Cache-Control':'public,max-age=604800','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'"}})
  if(pathname==='/admin'||pathname.startsWith('/admin/')){
  const path=['/admin','/admin/'].includes(pathname)?'/admin/index.html':pathname
@@ -38,7 +40,7 @@ export default {async fetch(request,env){
  if(pathname==='/'||pathname.startsWith('/products/')||pathname.startsWith('/pages/')||isFeed){
  if(!['GET','HEAD'].includes(request.method))return new Response(null,{status:405})
  const [d]=await sql`SELECT items,config FROM icm_catalog WHERE id=1`
- if(isFeed)return feed(url,d.items)
+ if(isFeed)return d.config?.activeMarkets&&!d.config.activeMarkets.includes(url.searchParams.get('market'))?new Response('Inactive market',{status:404}):feed(url,d.items)
  const pref=(request.headers.get('cookie')||'').match(/(?:^|; *)icm_pref=(AE|SA|QA|OM|KW|BH)-(ar|en)(?:;|$)/)
  if(pref){if(!url.searchParams.has('market'))url.searchParams.set('market',pref[1]);if(!url.searchParams.has('lang'))url.searchParams.set('lang',pref[2])}
  const result=storefront(url,d.items,shop,settings(d.config))

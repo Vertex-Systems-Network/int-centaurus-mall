@@ -12,7 +12,8 @@ const escape=x=>String(x).replace(/[&<>"']/g,v=>'&#'+v.charCodeAt(0)+';')
 export function storefront(url,rows,template,cfg={},preview=false){
  const {name="My store",logo,mark,accent,headline,arabicHeadline,email,privacy,returns,shippingPolicy,facebook,instagram,tiktok,youtube}=cfg
  const ar=url.searchParams.get('lang')==='ar', requested=url.searchParams.get('market')
- const market=Object.hasOwn(markets,requested)?requested:cfg.defaultMarket||'AE'
+ const enabled=cfg.activeMarkets??Object.keys(markets)
+ const market=enabled.includes(requested)?requested:cfg.defaultMarket||'AE'
  const slug=url.pathname.startsWith('/pages/')?url.pathname.slice(7):null
  const theme=publicDesign(cfg.theme,market,slug)
  const page=slug&&theme.pages.find(p=>p.slug===slug)
@@ -22,7 +23,7 @@ export function storefront(url,rows,template,cfg={},preview=false){
  const item=items.find(p=>p.sku===sku),meta=item&&rows.find(r=>r.sku===sku)
  const title=page?local(page.title)+' · '+name:sku===null&&local(theme.labels.homeTitle)|| (item?(!ar&&meta.seoTitle||item.title+' · '+name):name)
  const description=page?local(page.copy)?.slice(0,180)||title:sku===null&&local(theme.labels.homeMeta)||(item?(!ar&&meta.seoDescription||item.description.slice(0,180)||item.title):ar?'اكتشف مجموعاتنا في دول الخليج':'Explore '+name+' across the Gulf.')
- const data={preview,previewBag:preview&&url.pathname==='/bag',theme,slug,selectedCollection,currencies,items,market,ar,sku,brandInfo:{name,logo,mark,accent,headline,arabicHeadline,email,privacy,returns,shippingPolicy,facebook,instagram,tiktok,youtube},fee:cfg.shipping?.[market]??null}
+ const data={preview,previewBag:preview&&url.pathname==='/bag',theme,slug,selectedCollection,currencies:Object.fromEntries(enabled.map(m=>[m,currencies[m]])),items,market,ar,sku,brandInfo:{name,logo,mark,accent,headline,arabicHeadline,email,privacy,returns,shippingPolicy,facebook,instagram,tiktok,youtube},fee:cfg.shipping?.[market]??null}
  const parts={TITLE:escape(title),DESCRIPTION:escape(description),LANG:ar?'ar':'en',DIR:ar?'rtl':'ltr',DATA:JSON.stringify(data).replaceAll('<','\\u003c'),ROBOTS:preview||slug!==null&&!page||!page&&(!items.length||sku!==null&&!item)?'noindex':'index,follow',PREVIEW:item?'<meta property="og:image" content="'+escape(item.images[0])+'">':''}
  const source=preview?template.replace('<head>',`<head><meta http-equiv="Content-Security-Policy" content="connect-src 'none'; form-action 'none'">`):template
  return {body:source.replace(/@@(\w+)@@/g,(_,k)=>parts[k]),status:slug!==null&&!page||sku!==null&&!item?404:200}

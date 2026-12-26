@@ -37,3 +37,22 @@ assert.match(custom.body,/Published page/)
 assert.doesNotMatch(custom.body,/secret_block|secret_draft|secret_query/)
 cfg.theme.pages[0].visible=false
 assert.equal(storefront(new URL('https://example.org/pages/about'),rows,page,cfg).status,404)
+import {rateTable,convert} from './exchange.mjs'
+import {demoStore} from './console/app/demo.mjs'
+import {validate} from './shared.mjs'
+import {quote} from './commerce.mjs'
+const sample=demoStore()('catalog')
+validate(sample.rows)
+assert.equal(sample.rows.length,10)
+const restricted=settings({...sample.config,activeMarkets:['AE']})
+assert.throws(()=>settings({...restricted,activeMarkets:[]}))
+assert.throws(()=>settings({...restricted,activeMarkets:['AE','ZZ']}))
+assert.throws(()=>quote({market:'KW',lines:[['DEMO-102',1]]},sample.rows,restricted),/closed/)
+const filtered=storefront(new URL('https://example.org/?market=KW'),sample.rows,page,restricted)
+assert.ok(filtered.body.includes('"market":"AE"'))
+assert.ok(!filtered.body.includes('Kuwaiti Dinar'))
+const fx=rateTable({base_code:'USD',time_last_update_unix:1,result:'success',rates:{AED:3,SAR:4,KWD:.31,QAR:3.64,BHD:.37,OMR:.38}})
+assert.equal(convert(100,'AE','KW',fx),10.333)
+assert.equal(convert(100,'AE','SA',fx),133.33)
+assert.throws(()=>rateTable({}))
+console.log('Demo, active currencies and exchange rounding passed')

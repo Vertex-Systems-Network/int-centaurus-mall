@@ -1,3 +1,4 @@
+import {rateTable} from './exchange.mjs'
 import {authorized} from './sessions.mjs'
 import {neon} from '@neondatabase/serverless'
 import {settings,orders} from './commerce.mjs'
@@ -6,6 +7,13 @@ export async function handle(req,env,sql){
  const reply=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}})
  if(!await authorized(req,env,sql))return reply({},401)
  if(new URL(req.url).pathname==='/api/orders')return orders(req,sql,'orders')
+ if(req.method==='GET'&&new URL(req.url).searchParams.get('view')==='rates'){
+ try{
+ const res=await fetch('https://open.er-api.com/v6/latest/USD',{signal:AbortSignal.timeout(9000),cf:{cacheTtl:21600,cacheEverything:true}})
+ if(!res.ok)throw Error()
+ return reply(rateTable(await res.json()))
+ }catch{return reply({error:'Exchange rates unavailable. Try later or enter prices manually.'},503)}
+ }
  if(req.method==='GET'){const [d]=await sql`SELECT rev,config,items AS rows FROM icm_catalog WHERE id=1`;return d?reply(d):reply({},503)}
  if(req.method!=='PUT')return reply({},405)
  const raw=await req.text()

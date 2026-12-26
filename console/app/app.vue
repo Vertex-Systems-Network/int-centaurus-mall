@@ -1,5 +1,10 @@
 <script setup lang="ts">
 import {LayoutDashboard,Package,Layers,Boxes,Image,Globe,ShoppingBag,TicketPercent,Users,Settings,Workflow,LogOut,Search,Plus,Menu,ExternalLink,ChevronRight,Download,Upload,Check,Trash2,RefreshCw,Store,ArrowLeft,Copy,PanelLeft} from '@lucide/vue'
+import Exchange from './Exchange.vue'
+import MediaPicker from './MediaPicker.vue'
+import ImageField from './ImageField.vue'
+import Guide from './Guide.vue'
+import {demoStore} from './demo.mjs'
 import OrderDesk from './Orders.vue'
 import {ChartColumn} from '@lucide/vue'
 import Designer from './Designer.vue'
@@ -13,8 +18,30 @@ const txt=ref(''),logged=ref(false),busy=ref(false),error=ref(''),notice=ref('')
 const origin=location.origin,copy=(x:any)=>JSON.parse(JSON.stringify(x)),uniq=(a:any[])=>[...new Set(a.filter(Boolean))],lower=(s:any)=>String(s||'').toLowerCase()
 let initial='',initialConfig='',timer:any
 function flash(s:string){notice.value=s;clearTimeout(timer);timer=setTimeout(()=>notice.value='',3500)}
+const demo=ref(false),picker=ref<any>(),extra=ref<string[]>([])
+let simulate:any
 function warn(e:any){error.value=e.message||String(e)}
+function enterDemo(){
+ if(!clean())return
+ if(demo.value){window.onbeforeunload=null;location.reload();return}
+ simulate=demoStore();demo.value=true;drive.value=null;extra.value=[];designDirty.value=false
+ open('Home');task(reloadData)
+}
+function pick(fn:Function){picker.value.open(fn)}
+function addGallery(){pick((u:string)=>{
+ if(u===draft.value.image||pics.value.includes(u))return warn('This image is already selected.')
+ images.value=[...pics.value,u].join('\n')
+})}
+function addLibrary(){pick((u:string)=>write(rows.value,'Media',{...config.value,media:uniq([u,...config.value.media])},demo.value?'Demo saved':'Saved to Neon'))}
+function syncMarket(){
+ if(!config.value.activeMarkets.includes(market.value))market.value=config.value.defaultMarket
+}
+
 async function api(path:string,data?:any,method=data?'POST':'GET',key?:string){
+ if(demo.value&&path!=='session'&&path!=='catalog?view=rates'){
+ await new Promise(resolve=>setTimeout(resolve,160))
+ return simulate(path,data?copy(data):undefined)
+ }
  const r=await fetch('/api/'+path,{method,credentials:'same-origin',cache:'no-store',headers:{...(key?{Authorization:'Bearer '+key}:{}),'Content-Type':'application/json'},body:data?JSON.stringify(data):undefined})
  const a=await r.json().catch(()=>({}));if(!r.ok){
  if(r.status===401&&path!=='session'){reset();throw Error('Your session ended. Sign in again.')}
@@ -31,11 +58,11 @@ async function task(fn:Function){
 const coupons=ref<any[]>([]),totals=ref<any[]>([])
 async function load(){
  const [d,o]=await Promise.all([api('catalog'),api('orders?view=summary')])
- rows.value=d.rows;rev.value=d.rev;config.value=settings(d.config);initialConfig=JSON.stringify(config.value);coupons.value=o.coupons;totals.value=o.totals;orders.value=o.recent;stock.value={};focused.value=null;selected.value=[]
+ rows.value=d.rows;rev.value=d.rev;config.value=settings(d.config);syncMarket();initialConfig=JSON.stringify(config.value);coupons.value=o.coupons;totals.value=o.totals;orders.value=o.recent;stock.value={};focused.value=null;selected.value=[]
 }
 const restoring=ref(true),reloading=ref(false),lang=ref(localStorage.getItem('admin-language')==='ar'?'ar':'en')
 const isAr=computed(()=>lang.value==='ar')
-const L=(label:any)=>isAr.value&&Object.hasOwn(arabic,label)?arabic[label]:label
+const L=(label:any)=>demo.value&&label==='Saved to Neon'?(isAr.value?'تم الحفظ مؤقتاً':'Demo saved'):isAr.value&&Object.hasOwn(arabic,label)?arabic[label]:label
 watchEffect(()=>{document.documentElement.dir=isAr.value?'rtl':'ltr';document.documentElement.lang=lang.value})
 function switchLanguage(){lang.value=isAr.value?'en':'ar';localStorage.setItem('admin-language',lang.value)}
 const sessionChannel=typeof BroadcastChannel!=='undefined'?new BroadcastChannel('store-admin'):null
@@ -43,6 +70,7 @@ const countryOpen=ref(false)
 const flag=(code:string)=>'/flags/'+code.toLowerCase()+'.svg'
 const reloadData=async()=>{reloading.value=true;try{await load()}finally{reloading.value=false}}
 function reset(){
+ demo.value=false;simulate=null;extra.value=[];
  designDirty.value=false;
  logged.value=false;drive.value=null;txt.value='';rows.value=[];orders.value=[];totals.value=[];coupons.value=[];offset.value=0;config.value=settings();initialConfig=JSON.stringify(config.value);countryOpen.value=false
  summary.value='';notice.value='';members.value=[];images.value='';tags.value='';open('Home')
@@ -50,7 +78,7 @@ function reset(){
 if(sessionChannel)sessionChannel.onmessage=()=>{if(logged.value){reset();location.replace('/admin/')}}
 function restoreView(){
  const remembered=sessionStorage.getItem('store-market')||''
- market.value=codes.includes(remembered)?remembered:config.value.defaultMarket
+ market.value=config.value.activeMarkets.includes(remembered)?remembered:config.value.defaultMarket
  const section=sessionStorage.getItem('store-section')||''
  logged.value=true;open(Object.hasOwn(nav,section)?section:'Home')
 }
@@ -85,12 +113,12 @@ onBeforeUnmount(()=>{document.removeEventListener('click',capture,true);window.r
 const active=computed(()=>rows.value.filter(r=>r.status==='Active'&&r.prices[market.value])),units=computed(()=>active.value.reduce((s,r)=>s+r.prices[market.value].stock,0)),low=computed(()=>active.value.filter(x=>x.prices[market.value].stock<=(config.value.theme?.low??5))),collections=computed(()=>uniq(rows.value.flatMap(r=>r.collections||[])).sort()),gallery=computed(()=>uniq(rows.value.flatMap(r=>[r.image,...r.gallery||[]]))),pending=computed(()=>totals.value.reduce((n,x)=>n+(x.status==='Pending'?x.n:0),0))
 const choices=['Status','Price','Stock','Category']
 const columns=ref([...choices]),level=ref('All'),size=ref(25),sort=ref('Default')
-const views=computed(()=>config.value.views.filter((v:any)=>v.scope===page.value))
+const views=computed(()=>config.value.views.filter((v:any)=>v.scope===page.value&&config.value.activeMarkets.includes(v.market)))
 function useView(v:any){
  if(!clean())return
  open(page.value)
  market.value=v.market
- sessionStorage.setItem('store-market',v.market)
+ if(!demo.value)sessionStorage.setItem('store-market',v.market)
  query.value=v.q;filter.value=v.status;columns.value=[...v.columns];level.value=v.level;size.value=v.size;sort.value=v.sort
 }
 function storeView(remove?:any){
@@ -125,18 +153,20 @@ window.onbeforeunload=e=>{if(logged.value&&dirty.value){e.preventDefault();e.ret
 function open(p:string){
  options.value=['',''];adjust.value=null;columns.value=[...choices];level.value='All';size.value=25;sort.value='Default'
 
- if(logged.value)sessionStorage.setItem('store-section',p);page.value=p;menu.value=false;countryOpen.value=false;query.value='';filter.value='';draft.value=null;focused.value=null;editing.value=false;selected.value=[];stock.value={};pageNo.value=0;error.value='';scrollTo(0,0)
+ if(logged.value&&!demo.value)sessionStorage.setItem('store-section',p);page.value=p;menu.value=false;countryOpen.value=false;query.value='';filter.value='';draft.value=null;focused.value=null;editing.value=false;selected.value=[];stock.value={};pageNo.value=0;error.value='';scrollTo(0,0)
 }
 function go(p:string){if(!clean())return;designDirty.value=false;config.value=JSON.parse(initialConfig);open(p);offset.value=0;task(reloadData)}
 function refresh(){if(clean()){designDirty.value=false;open(page.value);task(reloadData)}}
-function changeMarket(e:any){countryOpen.value=false;if(!clean()){e.target.value=market.value;return}designDirty.value=false;market.value=e.target.value;sessionStorage.setItem('store-market',market.value);config.value=JSON.parse(initialConfig);open(page.value)}
+function changeMarket(e:any){countryOpen.value=false;if(!clean()){e.target.value=market.value;return}designDirty.value=false;market.value=e.target.value;if(!demo.value)sessionStorage.setItem('store-market',market.value);config.value=JSON.parse(initialConfig);open(page.value)}
 function write(next:any[],to='Products',conf=config.value,message='Saved to Neon',view?:any){task(async()=>{
  validate(next);const checked=settings(conf)
  const d=await api('catalog',{rev:rev.value,rows:next,config:checked},'PUT')
- rev.value=d.rev;rows.value=next;config.value=checked;initialConfig=JSON.stringify(checked);designDirty.value=false;if(!view)open(to);flash(message)
+ rev.value=d.rev;rows.value=next;config.value=checked;syncMarket();initialConfig=JSON.stringify(checked);designDirty.value=false;if(!view)open(to);flash(demo.value?'Demo saved':message)
 })}
 function money(v:number,m=market.value){return markets[m]+' '+Number(v).toFixed(digits(m))}
-function thumb(u:string){let id=u?.match(/^https:\/\/drive\.google\.com\/file\/d\/([\w-]+)/);return id?'https://drive.google.com/thumbnail?id='+id[1]+'&sz=w600':u}
+function thumb(u:string){
+ if(demo.value&&u.startsWith('https://'+location.host+'/admin/demo-assets/'))return origin+new URL(u).pathname
+ let id=u?.match(/^https:\/\/drive\.google\.com\/file\/d\/([\w-]+)/);return id?'https://drive.google.com/thumbnail?id='+id[1]+'&sz=w600':u}
 function edit(r?:any,duplicate=false){
  if(!clean())return
  open('Products');idx.value=r&&!duplicate?rows.value.indexOf(r):-1
@@ -212,8 +242,11 @@ function backup(csv=false){
 async function restore(e:any){const btn=document.getElementById("importBtn");try{const f=e.target.files[0];if(!f)return;btn?.setAttribute("aria-busy","true");const data=JSON.parse(await f.text());validate(data.rows);if(confirm(mode.value+' · '+data.rows.length+' SKUs?'))write(mode.value==='Merge'?[...rows.value,...data.rows]:data.rows)}catch(e){warn(e)}finally{e.target.value='';btn?.removeAttribute('aria-busy')}}
 function removeDiscount(j:number){if(confirm(L('Remove')+' '+config.value.deals[j].code+'?'))config.value.deals.splice(j,1)}
 function saveSettings(){write(rows.value,page.value)}
+provide('library',{pick,thumb,ar:isAr})
+const library=computed(()=>uniq([...extra.value,...config.value.media,config.value.logo,config.value.mark,...gallery.value,...(draft.value?pics.value:[]),draft.value?.image,...[config.value.theme,config.value.themeDraft].flatMap(t=>t?[t.emptyImage,...t.sections.map((s:any)=>s.image),...t.pages.map((p:any)=>p.image)]:[])]).filter(u=>u.startsWith('https://')))
 function driveConnect(){
- if(!config.value.driveClient)return warn('Save your Google OAuth client ID in Channels.')
+ if(demo.value)return
+ if(!config.value.driveClient)return warn(isAr.value?'افتح القنوات ثم دليل إعداد الخدمات واربط Google Drive.':'Open Channels → API setup guide → Google Drive. Save the web client ID first.')
  const connectBtn=trigger;connectBtn?.setAttribute('aria-busy','true')
  const stop=()=>connectBtn?.removeAttribute('aria-busy')
  const start=()=>{try{(window as any).google.accounts.oauth2.initTokenClient({client_id:config.value.driveClient,scope:'https://www.googleapis.com/auth/drive.file',callback:(r:any)=>{stop();if(r.error)return warn('Drive authorization failed');drive.value=r.access_token;flash('Drive connected for this session')},error_callback:()=>{stop();warn('Google authorization was closed or blocked')}}).requestAccessToken()}catch(e){stop();warn(e)}}
@@ -221,6 +254,7 @@ function driveConnect(){
  const script=document.createElement('script');script.src='https://accounts.google.com/gsi/client';script.onload=start;script.onerror=()=>{stop();warn('Google could not load')};document.head.append(script)
 }
 async function sendImage(e:any){
+ if(demo.value)return
  const f=e.target.files[0];e.target.value='';if(!f)return
  if(!['image/jpeg','image/png','image/webp'].includes(f.type)||f.size>5000000)return warn('Choose JPG, PNG or WebP under 5 MB.')
  if(!confirm('Upload this image to your Drive and allow anyone with its link to view it?'))return
@@ -234,8 +268,9 @@ async function sendImage(e:any){
  const a=await fetch('https://www.googleapis.com/drive/v3/files/'+id+'/permissions',{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({role:'reader',type:'anyone',allowFileDiscovery:false})})
  if(!a.ok)throw Error('File uploaded privately. Drive did not allow public viewing.')
  const u='https://drive.google.com/file/d/'+id+'/view'
- if(!draft.value.image)draft.value.image=u;else images.value=[...pics.value,u].join('\n')
- flash('Image uploaded. Save the product to keep the link.')
+ extra.value.unshift(u);picker.value.select(u)
+ error.value=''
+
  })
 }
 const feed=(channel:string)=>origin+'/feeds/'+channel+'.csv?market='+market.value
@@ -245,12 +280,14 @@ const feed=(channel:string)=>origin+'/feeds/'+channel+'.csv?market='+market.valu
 <div v-else-if="!logged" class="welcome"><form class="login box" @submit.prevent="login"><div class="bar"><div class="badge"><Store/></div><button class="langSwitch" type="button" :aria-label="L('Language')" @click="switchLanguage"><img :src="flag(isAr?'SA':'GB')" alt=""><bdi>{{isAr?'AR':'EN'}}</bdi><span>⇄</span></button></div><small>{{L('Commerce workspace')}}</small><h1>{{L('Store admin')}}</h1><p>{{L('Sign in to manage your catalogue, orders and channels.')}}</p><label>{{L('Admin key')}}<input v-model="txt" required type="password" autocomplete="current-password" :placeholder="L('Enter your private key')"></label><div v-if="error" class="error">{{L(error)}}</div><button class="primary" :disabled="busy">{{L(busy?'Connecting…':'Unlock workspace')}} <ChevronRight/></button><a href="/">{{L('View storefront ↗')}}</a></form></div>
 <div v-else class="shell" @click="countryOpen=false" @keydown.esc="countryOpen=false">
 <header><button class="mobile" @click="menu=!menu"><Menu/></button><strong class="brand"><Store/> {{config.name}}</strong><div class="search"><Search/><input v-model="summary" :placeholder="L('Search products by name or SKU')" @keyup.enter="go('Products');query=summary;summary=''" /></div><button class="langSwitch" type="button" :aria-label="L('Language')" @click="switchLanguage"><img :src="flag(isAr?'SA':'GB')" alt=""><bdi>{{isAr?'AR':'EN'}}</bdi><span>⇄</span></button><a href="/" target="_blank" rel="noopener">{{L('View store')}} <ExternalLink/></a><button :title="L('Refresh data')" @click="refresh"><RefreshCw/></button><button :title="L('Sign out')" @click="lock()" id="lock"><LogOut/></button></header>
-<aside :class="{show:menu}"><nav><button v-for="(icon,k) in nav" :key="k" @click="go(String(k))" :class="{current:k===page}"><component :is="icon"/>{{L(k)}}<span v-if="k==='Orders'&&pending" class="chip">{{pending}}</span></button></nav><div class="note"><b>{{L('● Neon connected')}}</b><p>{{isAr?'إصدار الكتالوج':'Catalogue revision'}} {{rev}}</p></div></aside>
+<aside :class="{show:menu}"><button v-if="!demo" style="margin-bottom:12px" @click="enterDemo">{{isAr?'تجربة البيانات':'Explore demo'}}</button><nav><button v-for="(icon,k) in nav" :key="k" @click="go(String(k))" :class="{current:k===page}"><component :is="icon"/>{{L(k)}}<span v-if="k==='Orders'&&pending" class="chip">{{pending}}</span></button></nav><div class="note"><b>{{demo?'● Demo':L('● Neon connected')}}</b><p>{{isAr?'إصدار الكتالوج':'Catalogue revision'}} {{rev}}</p></div></aside>
 <main>
+<MediaPicker ref="picker" :ar="isAr" :rows="rows" :links="library" :thumb="thumb" :error="error" :drive="!!drive" :busy="busy" :demo="demo" @connect="driveConnect" @upload="sendImage" @clear="error=''"/>
+<div class="demoBar" v-if="demo"><strong>{{isAr?'عرض تجريبي · التغييرات مؤقتة فقط':'Demo workspace · Changes are temporary. Refresh to exit.'}}</strong><button @click="enterDemo">{{isAr?'خروج':'Exit demo'}}</button></div>
 <div class="bar"><h1><button v-if="draft||editing" @click="go(page)"><ArrowLeft/></button>{{L(draft?(idx<0?'Add product':'Edit product'):page==='Home'?'Store overview':page)}}</h1>
 <div class="actions" :inert="busy"><div v-if="!['Storefront','Orders','Customers','Analytics'].includes(page)" class="curr"  @click.stop @focusout="!$event.currentTarget.contains($event.relatedTarget)&&(countryOpen=false)">
 <button :disabled="busy" :aria-label="L('Market')" :aria-expanded="countryOpen" @click="countryOpen=!countryOpen"><img :src="flag(market)" alt="">{{currencies[market][isAr?1:0]}} <bdi>{{markets[market]}}</bdi> ⌄</button>
-<div v-if="countryOpen" class="currOpts"><button v-for="m in codes" :aria-current="market===m" @click="changeMarket({target:{value:m}})"><img :src="flag(m)" alt="">{{currencies[m][isAr?1:0]}} <bdi>{{markets[m]}}</bdi></button></div></div>
+<div v-if="countryOpen" class="currOpts"><button v-for="m in config.activeMarkets" :aria-current="market===m" @click="changeMarket({target:{value:m}})"><img :src="flag(m)" alt="">{{currencies[m][isAr?1:0]}} <bdi>{{markets[m]}}</bdi></button></div></div>
 <button v-if="['Products','Home'].includes(page)&&!draft" class="primary" @click="edit()"><Plus/> {{L('Add product')}}</button>
 <button v-if="draft" class="primary" form="editor" :disabled="busy"><Check/> {{L('Save product')}}</button>
 <button v-if="['Settings','Markets','Channels','Discounts'].includes(page)" class="primary" :disabled="busy" @click="saveSettings">{{L('Save changes')}}</button></div></div>
@@ -267,7 +304,7 @@ const feed=(channel:string)=>origin+'/feeds/'+channel+'.csv?market='+market.valu
 <div class="stats"><button v-for="x in [['Active SKUs',active.length,'Products'],['Available units',units,'Inventory'],['Low or sold out',low.length,'Inventory'],['Pending orders',pending,'Orders']]" @click="go(String(x[2]))"><span>{{L(x[0])}} <ChevronRight/></span><strong>{{x[1]}}</strong></button></div>
 <div class="split">
 <div class="stack"><div class="hero"><small>{{L(countries[market])}} · {{markets[market]}}</small><h2>{{L(active.length?'Your catalogue is live':'Prepare your catalogue')}}</h2><p>{{L(active.length?'Manage prices, variants and stock for this market.':'Add your first product, choose a market and set its status to Active.')}}</p><button @click="go('Products')">{{L('Manage products')}} <ChevronRight/></button></div>
-<div class="box"><div class="bar"><h2>{{L('Stock by market')}}</h2><button @click="go('Markets')">{{L('Manage')}}</button></div><div class="region" v-for="m in codes"><span>{{L(countries[m])}}</span><div class="meter"><i :style="{width:(rows.filter(r=>r.status==='Active'&&r.prices[m]).length/Math.max(1,rows.length)*100)+'%'}"></i></div><b>{{rows.filter(r=>r.status==='Active'&&r.prices[m]).length}} {{isAr?'منتج':'SKUs'}}</b></div></div></div>
+<div class="box"><div class="bar"><h2>{{L('Stock by market')}}</h2><button @click="go('Markets')">{{L('Manage')}}</button></div><div class="region" v-for="m in config.activeMarkets"><span>{{L(countries[m])}}</span><div class="meter"><i :style="{width:(rows.filter(r=>r.status==='Active'&&r.prices[m]).length/Math.max(1,rows.length)*100)+'%'}"></i></div><b>{{rows.filter(r=>r.status==='Active'&&r.prices[m]).length}} {{isAr?'منتج':'SKUs'}}</b></div></div></div>
 <div class="stack"><div class="box"><h2>{{L('Store setup')}}</h2><button class="line" v-for="x in [['Brand & policies',config.email,'Settings'],['Product catalogue',rows.length,'Products'],['Google Drive client',config.driveClient,'Channels'],['COD shipping',Object.keys(config.shipping).length,'Markets']]" @click="go(String(x[2]))"><span :class="x[1]?'done':'circle'">{{x[1]?'✓':'○'}}</span>{{L(x[0])}} <ChevronRight/></button></div>
 <div class="box"><h2>{{L('Needs restocking')}}</h2><p v-if="!low.length">{{isAr?'لا توجد منتجات منخفضة المخزون':'No active SKUs at or below the stock threshold.'}}</p><button class="line" v-for="r in low.slice(0,6)" @click="edit(r)">{{r.sku}} <b>{{r.prices[market].stock}} {{isAr?'متبقية':'left'}}</b></button></div>
 <div class="box"><h2>{{L('Recent orders')}}</h2><p v-if="!orders.length">{{L('Orders will appear here after checkout opens.')}}</p><button class="line" v-for="o in orders.slice(0,5)" @click="open('Orders');focused=o">{{o.id.slice(0,8)}} <b>{{L(o.status)}}</b></button><p>{{L('Order counts cover the latest 100 orders.')}}</p></div></div></div>
@@ -275,8 +312,10 @@ const feed=(channel:string)=>origin+'/feeds/'+channel+'.csv?market='+market.valu
 <form v-else-if="draft" class="split" id="editor" @submit.prevent="submit">
 <div class="stack">
 <section class="box"><h2>{{L('Product information')}}</h2><label>{{L('Title')}}<input v-model.trim="draft.title" required maxlength="180"></label><label>{{L('Arabic title')}}<input dir="rtl" v-model="draft.arabic"></label><label>{{L('Description')}}<textarea v-model="draft.description"/></label><label>{{L('Arabic description')}}<textarea dir="rtl" v-model="draft.arDescription"/></label></section>
-<section class="box"><div class="bar"><h2>{{L('Media')}}</h2><button v-if="!drive" type="button" @click="driveConnect">{{L('Connect Drive')}}</button><button type="button" id="driveUpload" v-else :disabled="pics.length>=7" @click="upload.click()"><Upload/> {{L('Upload')}}</button></div><input ref="upload" hidden type="file" accept="image/png,image/jpeg,image/webp" @change="sendImage"><label>{{L('Cover image · HTTPS or Drive link')}}<input type="url" v-model.trim="draft.image"></label><label>{{L('Gallery · one link per line, up to seven')}}<textarea v-model="images"/></label><div class="row"><img v-if="draft.image.startsWith('https://')" :src="thumb(draft.image)" class="preview"><button type="button" v-for="(u,j) in pics" @click="setCover(j)"><img v-if="u.startsWith('https://')" :src="thumb(u)" class="preview">{{L('Use as cover')}}</button></div></section>
-<section class="box"><h2>{{L('Prices & inventory')}}</h2><p>{{L('Unchecking a market removes its price and stock after saving.')}}</p><div class="market" v-for="m in codes"><label class="check"><input type="checkbox" :checked="!!draft.prices[m]" @change="draft.prices[m]?delete draft.prices[m]:draft.prices[m]={price:'',sale:null,stock:0}">{{markets[m]}}</label><template v-if="draft.prices[m]"><label>{{L('Price')}}<input required type="number" min="0" :step="digits(m)===2?'0.01':'0.001'" v-model.number="draft.prices[m].price"></label><label>{{L('Sale')}}<input type="number" min="0" step="any" v-model.number="draft.prices[m].sale"></label><label>{{L('Stock')}}<input required type="number" min="0" v-model.number="draft.prices[m].stock"></label></template></div></section>
+<section class="box"><h2>{{L('Media')}}</h2><ImageField :label="isAr?'صورة الغلاف':'Cover image'" v-model="draft.image"/>
+<button type="button" :disabled="pics.length>=7" @click="addGallery">{{isAr?'إضافة للمعرض':'Add gallery image'}} · {{pics.length}}/7</button>
+<div class="row" style="flex-wrap:wrap" v-for="(u,j) in pics"><img :src="thumb(u)" class="preview"><button type="button" @click="setCover(j)">{{L('Use as cover')}}</button><button type="button" @click="images=pics.filter((_,i)=>i!==j).join('\n')">{{L('Remove')}}</button></div></section>
+<Exchange :cfg="config" :api="api" :ar="isAr" :product="draft"/><section class="box"><h2>{{L('Prices & inventory')}}</h2><p>{{L('Unchecking a market removes its price and stock after saving.')}}</p><div class="market" v-for="m in config.activeMarkets"><label class="check"><input type="checkbox" :checked="!!draft.prices[m]" @change="draft.prices[m]?delete draft.prices[m]:draft.prices[m]={price:'',sale:null,stock:0}">{{markets[m]}}</label><template v-if="draft.prices[m]"><label>{{L('Price')}}<input required type="number" min="0" :step="digits(m)===2?'0.01':'0.001'" v-model.number="draft.prices[m].price"></label><label>{{L('Sale')}}<input type="number" min="0" step="any" v-model.number="draft.prices[m].sale"></label><label>{{L('Stock')}}<input required type="number" min="0" v-model.number="draft.prices[m].stock"></label></template></div></section>
 <section class="box" v-if="idx>=0"><h2>{{isAr?'إنشاء متغيرات':'Generate variants'}}</h2><p>{{isAr?'افصل القيم بفواصل. الحد الأقصى 100.':'Enter comma-separated values for each option. Up to 100 drafts per batch.'}}</p>
 <label v-for="(_,i) in options">{{isAr?'الخيار':'Option'}} {{i+1}}<input v-model="options[i]" maxlength="500"></label>
 <div class="row"><button type="button" v-if="options.length<6" @click="options.push('')">+ {{isAr?'خيار':'Option'}}</button><button type="button" v-if="options.length>1" @click="options.pop()">− {{isAr?'خيار':'Option'}}</button></div><p>{{matrix?.slice(0,6).join(' · ')}}{{(matrix?.length||0)>6?' …':''}}</p>
@@ -306,8 +345,10 @@ const feed=(channel:string)=>origin+'/feeds/'+channel+'.csv?market='+market.valu
 <section class="box" v-else-if="page==='Collections'">
 <template v-if="editing"><label>{{L('Name')}}<input maxlength="70" v-model="groupName"></label><input v-model="query" :placeholder="L('Filter products')"><label class="check" v-for="r in filtered"><input type="checkbox" :value="r.sku" v-model="members">{{r.title}} · {{r.sku}}</label><div class="row"><button class="primary" @click="saveGroup()">{{L('Save collection')}}</button><button v-if="group" class="danger" @click="saveGroup(true)">{{L('Remove collection')}}</button></div></template>
 <template v-else><button @click="groupEdit()" :disabled="!rows.length"><Plus/> {{L('Create collection')}}</button><p v-if="!rows.length">{{L('Add products to start a collection.')}}</p><button class="line" v-for="n in collections" @click="groupEdit(n)">{{n}}<b>{{rows.filter(r=>r.collections?.includes(n)).length}} {{isAr?'منتج':'SKUs'}}</b><ChevronRight/></button></template></section>
-<section v-else-if="page==='Media'" class="box"><div class="bar"><h2>{{gallery.length}} {{isAr?'روابط الصور':'image links'}}</h2><button @click="driveConnect">{{L(drive?'Reconnect Drive':'Connect Drive')}}</button></div><p>{{L('Upload from the product editor. Only images you approve are shared publicly.')}}</p><div class="gallery"><div v-for="u in gallery"><a :href="u" target="_blank" rel="noreferrer"><img :src="thumb(u)" alt="Open original"></a><button v-for="r in rows.filter(x=>x.image===u||x.gallery?.includes(u))" @click="edit(r)">{{r.sku}}</button></div></div></section>
-<section v-else-if="page==='Markets'" class="box"><h2>{{L('Cash on delivery')}}</h2><p>{{L('Enable only where you can deliver. Set your fee per order. A zero fee means free delivery. Save contact and policy links in Settings first.')}}</p><div v-for="m in codes" class="bar"><label class="check"><input type="checkbox" :checked="Object.hasOwn(config.shipping,m)" @change="Object.hasOwn(config.shipping,m)?delete config.shipping[m]:config.shipping[m]=0">{{L(countries[m])}}</label><label v-if="Object.hasOwn(config.shipping,m)">{{isAr?'التوصيل':'Delivery'}} · {{markets[m]}}<input type="number" min="0" step="any" v-model.number="config.shipping[m]"></label><span class="chip" v-else>{{L('Browse only')}}</span></div></section>
+<section v-else-if="page==='Media'" class="box"><div class="bar"><h2>{{L('Media')}} · {{library.length}}</h2><button class="primary" @click="addLibrary">{{isAr?'تصفح ورفع':'Browse & upload'}}</button></div>
+<p>{{isAr?'اختر صورة لحفظ رابطها في المكتبة':'Choose an image to save its link to this library.'}}</p>
+<div class="gallery"><div v-for="u in library"><a :href="u" target="_blank" rel="noreferrer"><img loading="lazy" :src="thumb(u)" alt="Open original"></a><button v-for="r in rows.filter(x=>x.image===u||x.gallery?.includes(u))" @click="edit(r)">{{r.sku}}</button></div></div></section>
+<template v-else-if="page==='Markets'"><Exchange :cfg="config" :api="api" :ar="isAr"/><section class="box"><h2>{{L('Cash on delivery')}}</h2><p>{{L('Enable only where you can deliver. Set your fee per order. A zero fee means free delivery. Save contact and policy links in Settings first.')}}</p><div v-for="m in config.activeMarkets" class="bar"><label class="check"><input type="checkbox" :checked="Object.hasOwn(config.shipping,m)" @change="Object.hasOwn(config.shipping,m)?delete config.shipping[m]:config.shipping[m]=0">{{L(countries[m])}}</label><label v-if="Object.hasOwn(config.shipping,m)">{{isAr?'التوصيل':'Delivery'}} · {{markets[m]}}<input type="number" min="0" step="any" v-model.number="config.shipping[m]"></label><span class="chip" v-else>{{L('Browse only')}}</span></div></section></template>
 <OrderDesk v-else-if="page==='Orders'||page==='Customers'" :key="page" :page="page" :ar="isAr" :api="api" :l="L" :money="money" :initial="focused" @changed="designDirty=$event" @refresh="go(page)"/>
 <section v-else-if="page==='Analytics'" class="stack">
 <div class="box"><h2>{{isAr?'تحليل الطلبات':'Order analytics'}}</h2><p>{{isAr?'كل الفترات حسب السوق وحالة الطلب. القيم تشمل الشحن والخصومات.':'All time by market and status. Order values include shipping and discounts.'}}</p></div>
@@ -319,9 +360,9 @@ const feed=(channel:string)=>origin+'/feeds/'+channel+'.csv?market='+market.valu
 <p>{{isAr?'باستثناء الطلبات الملغاة والمرتجعة':'All time, excluding cancellations and returns'}}</p>
 <div class="scroll"><table><thead><tr><th>{{L('Code')}}</th><th>{{L('Orders')}}</th><th>{{L('Discount')}}</th><th>{{isAr?'قيمة الطلبات':'Order value'}}</th></tr></thead>
 <tbody><tr v-for="c in coupons"><td>{{c.code}}</td><td>{{c.uses}}</td><td>{{money(c.discount,c.market)}}</td><td>{{money(c.value,c.market)}}</td></tr></tbody></table></div></details><button @click="config.deals.push({code:'',market,type:'Percent',min:0,value:10,expiry:'',enabled:true})"><Plus/> {{L('New discount')}}</button><p>{{L('One code per checkout. Expiry is inclusive through midnight UTC.')}}</p>
-<div class="deal" v-for="(d,j) in config.deals"><label>{{L('Code')}}<input maxlength="32" v-model.trim="d.code"></label><label>{{L('Market')}}<select v-model="d.market"><option v-for="m in codes">{{m}}</option></select></label><label>{{L('Type')}}<select v-model="d.type"><option value="Percent">{{L('Percent')}}</option><option value="Fixed">{{L('Fixed')}}</option><option value="Shipping">{{L('Shipping')}}</option></select></label><label>{{L('Value')}}<input type="number" min="0" :disabled="d.type==='Shipping'" v-model.number="d.value"></label><label>{{L('Min. subtotal')}}<input type="number" min="0" v-model.number="d.min"></label><label>{{L('Expires')}}<input type="date" v-model="d.expiry"></label><label class="check"><input type="checkbox" v-model="d.enabled">{{L('Active')}}</label><button class="danger" @click="removeDiscount(j)"><Trash2/> {{L('Remove')}}</button></div></section>
-<div v-else-if="page==='Channels'" class="split"><div class="stack"><section class="box"><h2>Google Drive</h2><label>{{L('Web OAuth client ID')}}<input v-model.trim="config.driveClient" placeholder="…apps.googleusercontent.com"></label><p>{{L('Enable Drive API and register this JavaScript origin in Google Cloud. Use a client ID only, never a secret.')}}</p><code>{{origin}}</code><button @click="driveConnect">{{L(drive?'Connected for this session':'Connect Google Drive')}}</button></section>
+<div class="deal" v-for="(d,j) in config.deals"><label>{{L('Code')}}<input maxlength="32" v-model.trim="d.code"></label><label>{{L('Market')}}<select v-model="d.market"><option v-for="m in codes.filter(c=>config.activeMarkets.includes(c)||c===d.market)">{{m}}</option></select></label><label>{{L('Type')}}<select v-model="d.type"><option value="Percent">{{L('Percent')}}</option><option value="Fixed">{{L('Fixed')}}</option><option value="Shipping">{{L('Shipping')}}</option></select></label><label>{{L('Value')}}<input type="number" min="0" :disabled="d.type==='Shipping'" v-model.number="d.value"></label><label>{{L('Min. subtotal')}}<input type="number" min="0" v-model.number="d.min"></label><label>{{L('Expires')}}<input type="date" v-model="d.expiry"></label><label class="check"><input type="checkbox" v-model="d.enabled">{{L('Active')}}</label><button class="danger" @click="removeDiscount(j)"><Trash2/> {{L('Remove')}}</button></div></section>
+<div v-else-if="page==='Channels'" class="split"><div class="stack"><Guide :ar="isAr" :origin="origin"/><section class="box"><h2>Google Drive</h2><label>{{L('Web OAuth client ID')}}<input v-model.trim="config.driveClient" placeholder="…apps.googleusercontent.com"></label><p>{{L('Enable Drive API and register this JavaScript origin in Google Cloud. Use a client ID only, never a secret.')}}</p><code>{{origin}}</code><button :disabled="demo" @click="driveConnect">{{L(drive?'Connected for this session':'Connect Google Drive')}}</button></section>
 <section class="box"><h2>{{L('Social profiles')}}</h2><label v-for="k in ['facebook','instagram','tiktok','youtube']">{{L(k)}}<input v-model.trim="config[k]" type="url" placeholder="https://"></label></section></div>
-<div class="stack"><section class="box"><h2>{{isAr?'ملفات المخزون':'Inventory feeds'}} · {{market}}</h2><p>{{L('Register a URL in the corresponding catalogue manager. Feeds include public products only. This does not authorize an ads account.')}}</p><template v-for="k in ['meta','google','tiktok']"><label>{{L(k)}}<input readonly :value="feed(k)" @focus="($event.target as HTMLInputElement).select()"></label><a :href="feed(k)">{{L('Download CSV ↗')}}</a></template></section><section class="box"><h2>{{L('Infrastructure')}}</h2><p>{{L('Database · Neon PostgreSQL')}}</p><p>{{isAr?'الاستضافة':'Hosting'}} · {{origin}}</p><p>{{L('Use the project setup command to provision a separate deployment. Credentials stay on the server.')}}</p></section></div></div>
-<div v-else-if="page==='Settings'" class="split"><section class="box"><h2>{{L('Store identity')}}</h2><label>{{L('Store name')}}<input v-model.trim="config.name"></label><label>{{L('Default market')}}<select v-model="config.defaultMarket"><option v-for="m in codes" :value="m">{{L(countries[m])}}</option></select></label><label>{{L('Horizontal logo URL')}}<input type="url" v-model.trim="config.logo"></label><label>{{L('Icon URL')}}<input type="url" v-model.trim="config.mark"></label><label>{{L('Brand colour')}}<input type="color" v-model="config.accent"></label><label>{{L('Homepage title')}}<input v-model="config.headline"></label><label>{{L('Arabic title')}}<input dir="rtl" v-model="config.arabicHeadline"></label></section><section class="box"><h2>{{L('Customer care')}}</h2><label>{{L('Contact email')}}<input type="email" v-model="config.email"></label><label v-for="k in ['privacy','shippingPolicy','returns']">{{L(k)}} URL<input type="url" placeholder="https://" v-model.trim="config[k]"></label><p>{{L('These links appear in the storefront footer. Keep checkout closed until delivery terms and customer data practices are ready.')}}</p></section></div>
+<div class="stack"><section class="box"><h2>{{isAr?'ملفات المخزون':'Inventory feeds'}} · {{market}}</h2><p>{{L('Register a URL in the corresponding catalogue manager. Feeds include public products only. This does not authorize an ads account.')}}</p><template v-for="k in ['meta','google','tiktok']"><label>{{L(k)}}<input readonly :value="feed(k)" @focus="($event.target as HTMLInputElement).select()"></label><a v-if="!demo" :href="feed(k)">{{L('Download CSV ↗')}}</a></template></section><section class="box"><h2>{{L('Infrastructure')}}</h2><p>{{L('Database · Neon PostgreSQL')}}</p><p>{{isAr?'الاستضافة':'Hosting'}} · {{origin}}</p><p>{{L('Use the project setup command to provision a separate deployment. Credentials stay on the server.')}}</p></section></div></div>
+<div v-else-if="page==='Settings'" class="split"><section class="box"><h2>{{L('Store identity')}}</h2><label>{{L('Store name')}}<input v-model.trim="config.name"></label><label>{{L('Default market')}}<select v-model="config.defaultMarket"><option v-for="m in config.activeMarkets" :value="m">{{L(countries[m])}}</option></select></label><ImageField v-model="config.logo" :label="isAr?'الشعار':'Horizontal logo'"/><ImageField v-model="config.mark" :label="isAr?'الأيقونة':'Icon'"/><label>{{L('Brand colour')}}<input type="color" v-model="config.accent"></label><label>{{L('Homepage title')}}<input v-model="config.headline"></label><label>{{L('Arabic title')}}<input dir="rtl" v-model="config.arabicHeadline"></label></section><section class="box"><h2>{{L('Customer care')}}</h2><label>{{L('Contact email')}}<input type="email" v-model="config.email"></label><label v-for="k in ['privacy','shippingPolicy','returns']">{{L(k)}} URL<input type="url" placeholder="https://" v-model.trim="config[k]"></label><p>{{L('These links appear in the storefront footer. Keep checkout closed until delivery terms and customer data practices are ready.')}}</p></section></div>
 </fieldset></main></div></template>
