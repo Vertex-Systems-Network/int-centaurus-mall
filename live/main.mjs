@@ -1,21 +1,44 @@
 import {handle} from '../worker.mjs'
 import {neon} from '@neondatabase/serverless'
-import html from './index.html'
+import assets from 'nuxt-assets'
 import shop from './shop.html'
-import {storefront} from './catalog.mjs'
+import {storefront,publicItems} from './catalog.mjs'
+import {orders,settings} from '../commerce.mjs'
+import {markets,digits} from '../shared.mjs'
+const headers={'Content-Type':'text/html;charset=UTF-8','Cache-Control':'no-store','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; img-src https: data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}
+function feed(url,items){
+ const m=url.searchParams.get('market')
+ if(!Object.hasOwn(markets,m))return new Response('Select a market',{status:400})
+ const cost=x=>x.toFixed(digits(m))+' '+markets[m]
+ const csv=v=>'"'+String(v??'').replace(/^[=+@\t\r-]/,"'$&").replaceAll('"','""')+'"'
+ const tiktok=url.pathname.endsWith('/tiktok.csv')
+ const columns=[tiktok?'sku_id':'id','item_group_id','title','description','link','image_link','availability','price','sale_price','condition','brand']
+ const lines=publicItems(items,m,false).map(p=>[p.sku,p.family,p.title,p.description||p.title,url.origin+'/products/'+p.sku+'?market='+m,p.images[0].replace(/^https:\/\/drive\.google\.com\/file\/d\/([\w-]+).*$/,'https://drive.google.com/thumbnail?id=$1&sz=w1000'),p.stock?'in stock':'out of stock',cost(p.price),p.sale?cost(p.sale):'','new',p.brand])
+ return new Response([columns,...lines].map(row=>row.map(csv).join(',')).join('\r\n'),{headers:{'Content-Type':'text/csv;charset=utf-8','X-Content-Type-Options':'nosniff','Cache-Control':'public,max-age=60'}})
+}
 export default {async fetch(request,env){
- const {pathname}=new URL(request.url)
- const headers={'Content-Type':'text/html;charset=UTF-8','Cache-Control':'no-store','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; img-src https: data:; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}
- if(pathname==='/admin'||pathname==='/admin/')return new Response(html,{headers:{...headers,'X-Robots-Tag':'noindex'}})
- if(pathname==='/'||pathname.startsWith('/products/')){
-  if(!['GET','HEAD'].includes(request.method))return new Response(null,{status:405})
-  try{
-   const sql=neon(env.DATABASE_URL)
-   const [d]=await sql`SELECT items FROM icm_catalog WHERE id=1`
-   const result=storefront(new URL(request.url),d.items,shop)
-   return new Response(request.method==='HEAD'?null:result.body,{headers,status:result.status})
-  }catch{return new Response('Store temporarily unavailable. Please retry shortly.',{status:503,headers})}
+ const url=new URL(request.url),{pathname}=url
+ if(pathname==='/admin'||pathname.startsWith('/admin/')){
+ const path=['/admin','/admin/'].includes(pathname)?'/admin/index.html':pathname
+ if(!Object.hasOwn(assets,path))return new Response(null,{status:404})
+ const type=path.endsWith('.js')?'application/javascript':path.endsWith('.css')?'text/css':path.endsWith('.json')?'application/json':'text/html'
+ return new Response(assets[path],{headers:{...headers,'Content-Type':type+';charset=utf-8','X-Robots-Tag':'noindex','Content-Security-Policy':"default-src 'self'; img-src https: data:; script-src 'self' 'unsafe-inline' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://accounts.google.com; connect-src 'self' https://accounts.google.com https://www.googleapis.com; frame-src https://accounts.google.com; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}})
  }
- if(pathname!=='/api/catalog')return new Response('Not found',{status:404})
- try{return await handle(request,env,neon(env.DATABASE_URL))}catch{return Response.json({error:'Service unavailable'},{status:503})}
+ try{
+ const sql=neon(env.DATABASE_URL)
+ if(pathname==='/api/catalog'||pathname==='/api/orders')return await handle(request,env,sql)
+ if(['/api/quote','/api/checkout'].includes(pathname)){
+ if(request.headers.get('origin')!==url.origin||!request.headers.get('content-type')?.startsWith('application/json'))return Response.json({},{status:403})
+ return await orders(request,sql,pathname.slice(5))
+ }
+ const isFeed=/^\/feeds\/(meta|google|tiktok)\.csv$/.test(pathname)
+ if(pathname==='/'||pathname.startsWith('/products/')||isFeed){
+ if(!['GET','HEAD'].includes(request.method))return new Response(null,{status:405})
+ const [d]=await sql`SELECT items,config FROM icm_catalog WHERE id=1`
+ if(isFeed)return feed(url,d.items)
+ const result=storefront(url,d.items,shop,settings(d.config))
+ return new Response(request.method==='HEAD'?null:result.body,{headers,status:result.status})
+ }
+ return new Response('Not found',{status:404})
+ }catch{return Response.json({error:'Store temporarily unavailable.'},{status:503})}
 }}

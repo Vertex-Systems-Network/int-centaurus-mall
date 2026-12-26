@@ -5,3 +5,12 @@ CREATE TABLE IF NOT EXISTS icm_catalog (
  updated_at timestamptz NOT NULL DEFAULT now()
 );
 INSERT INTO icm_catalog(id) VALUES (1) ON CONFLICT DO NOTHING;
+ALTER TABLE icm_catalog ADD COLUMN IF NOT EXISTS config jsonb NOT NULL DEFAULT '{}'::jsonb;
+CREATE TABLE IF NOT EXISTS icm_orders (
+ id uuid PRIMARY KEY,
+ created_at timestamptz NOT NULL DEFAULT now(),
+ status text NOT NULL DEFAULT 'Pending',
+ details jsonb NOT NULL,
+ updated_at timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS icm_order_time ON icm_orders(created_at DESC);

@@ -4,3 +4,7 @@ dist/
 .env*
 .dev.vars*
 .access*
+
+.nuxt/
+.output/
+*.local

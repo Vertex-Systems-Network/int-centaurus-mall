@@ -1,0 +1,95 @@
+import {markets,digits} from './shared.mjs'
+export const stages={Pending:['Confirmed','Cancelled'],Confirmed:['Shipped','Cancelled'],Shipped:['Delivered','Returned'],Delivered:[],Cancelled:[],Returned:[]}
+export function settings(a={}){
+ const out={}
+ for(const k of ['name','logo','mark','email','headline','arabicHeadline','driveClient','facebook','instagram','tiktok','youtube','privacy','shippingPolicy','returns','accent']){
+ const v=String(a[k]??'').trim()
+ if(v.length> (['logo','mark'].includes(k)?1500:400))throw Error('Field too long: '+k)
+ if(v&&['logo','mark','facebook','instagram','tiktok','youtube','privacy','shippingPolicy','returns'].includes(k)){
+ const u=new URL(v)
+ if(u.protocol!=='https:'||u.username||u.password)throw Error('Use HTTPS URLs only')
+ }
+ if(k==='driveClient'&&v&&!/^[\w.-]+\.apps\.googleusercontent\.com$/.test(v))throw Error('Invalid Google client ID')
+ if(k==='email'&&v&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v))throw Error('Invalid email')
+ if(k==='accent'&&v&&!/^#[a-f0-9]{6}$/i.test(v))throw Error('Invalid colour')
+ out[k]=v
+ }
+ out.name=out.name||'My store'
+ out.defaultMarket=Object.hasOwn(markets,a.defaultMarket)?a.defaultMarket:'AE'
+ out.shipping={}
+ for(const [k,x] of Object.entries(a.shipping||{})){
+ if(!Object.hasOwn(markets,k)||!Number.isFinite(x)||x<0||x>99999||+x.toFixed(digits(k))!==x)throw Error('Check shipping fee for '+k)
+ out.shipping[k]=x
+ }
+ if(Object.keys(out.shipping).length&&(!out.email||!out.privacy||!out.returns||!out.shippingPolicy))throw Error('Add a contact email and policy links before opening checkout.')
+ out.deals=(a.deals||[]).map(d=>{
+ let code=String(d.code).trim().toUpperCase()
+ if(!/^[A-Z0-9_-]{2,32}$/.test(code)||!Object.hasOwn(markets,d.market)||!['Percent','Fixed','Shipping'].includes(d.type)||!Number.isFinite(d.value)||d.value<0||d.value>999999||d.type!=='Shipping'&&!d.value||d.type==='Percent'&&d.value>100||!Number.isFinite(d.min)||d.min<0||d.expiry&&!/^\d{4}-\d\d-\d\d$/.test(d.expiry))throw Error('Check discount '+code)
+ return {code,type:d.type,market:d.market,min:d.min,value:d.value,expiry:d.expiry||'',enabled:!!d.enabled}
+ })
+ if(new Set(out.deals.map(d=>d.code+'-'+d.market)).size!==out.deals.length)throw Error('Duplicate code for this market')
+ return out
+}
+export function quote(input,items,config){
+ const m=input.market
+ if(!Object.hasOwn(markets,m)||!Object.hasOwn(config.shipping,m))throw Error('Checkout is closed for this market.')
+ const round=x=>Number(x.toFixed(digits(m)))
+ if(!Array.isArray(input.lines)||input.lines.length<1||input.lines.length>60)throw Error('Check your bag.')
+ const lines=input.lines.map(([sku,n])=>{
+ let row=items.find(p=>p.sku===sku&&p.status==='Active'),p=row?.prices[m]
+ if(!p||!Number.isInteger(n)||n<1||n>99||n>p.stock)throw Error('Stock changed. Refresh the page.')
+ p.stock-=n
+ return {sku,title:row.title,variant:row.variant,n,price:p.sale??p.price}
+ })
+ const subtotal=round(lines.reduce((s,x)=>s+x.price*x.n,0)),shipping=config.shipping[m],code=String(input.code||'').trim().toUpperCase()
+ let discount=0
+ if(code){
+ const d=config.deals.find(x=>x.code===code&&x.market===m&&x.enabled)
+ if(!d||d.min>subtotal||d.expiry&&d.expiry<new Date().toISOString().slice(0,10))throw Error('Code unavailable for this order.')
+ discount=round(d.type==='Shipping'?shipping:d.type==='Percent'?subtotal*d.value/100:Math.min(d.value,subtotal))
+ }
+ return {market:m,lines,subtotal,shipping,code,discount,total:round(subtotal+shipping-discount)}
+}
+export async function orders(request,sql,action){
+ const result=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}})
+ if(action==='orders'&&request.method==='GET'){
+ const start=Number(new URL(request.url).searchParams.get('offset')||0)
+ if(!Number.isSafeInteger(start)||start<0)return result({},400)
+ return result(await sql`SELECT id,created_at,status,details FROM icm_orders ORDER BY created_at DESC,id LIMIT 100 OFFSET ${start}`)
+ }
+ if(request.method!=='POST')return result({},405)
+ const raw=await request.text()
+ if(raw.length>16000)return result({},413)
+ let input
+ try{input=JSON.parse(raw);if(!input||typeof input!=='object')throw Error()}catch{return result({},400)}
+ const [state]=await sql`SELECT rev,items,config FROM icm_catalog WHERE id=1`
+ const {rev,items}=state
+ const stale=()=>result({error:'Data changed. Refresh and retry.'},409)
+ if(action==='orders'){
+ const [old]=await sql`SELECT status,details FROM icm_orders WHERE id::text=${input.id}`
+ if(!old||!stages[old.status]?.includes(input.status))return stale()
+ if(['Cancelled','Returned'].includes(input.status)){
+ for(const x of old.details.lines){
+ let p=items.find(r=>r.sku===x.sku)?.prices[old.details.market]
+ if(!p||p.stock+x.n>9999999)return result({error:'Restore SKU and market before restocking.'},409)
+ p.stock+=x.n
+ }}
+ const updated=await sql`WITH changed AS (UPDATE icm_catalog SET rev=rev+1,items=${JSON.stringify(items)}::jsonb,updated_at=now() WHERE id=1 AND rev=${rev} RETURNING id)
+ UPDATE icm_orders SET status=${input.status},updated_at=now() WHERE id::text=${input.id} AND status=${old.status} AND EXISTS(SELECT 1 FROM changed) RETURNING id`
+ return updated.length?result({ok:true}):stale()
+ }
+ let q
+ try{q=quote(input,items,settings(state.config))}catch(e){return result({error:e.message},400)}
+ if(action==='quote')return result(q)
+ if(input.total!==q.total)return stale()
+ const buyer={}
+ for(const k of ['name','email','phone','city','address']){
+ let v=input.buyer?.[k]
+ if(typeof v!=='string'||v.trim().length<2||v.length>300)return result({error:'Check '+k},400)
+ buyer[k]=v.trim()
+ }
+ if(!/^\+?[0-9 -]{7,21}$/.test(buyer.phone)||!/^\S+@\S+\.\S+$/.test(buyer.email)||!/^([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i.test(input.id))return result({error:'Check contact details.'},400)
+ const written=await sql`WITH changed AS (UPDATE icm_catalog SET rev=rev+1,items=${JSON.stringify(items)}::jsonb,updated_at=now() WHERE id=1 AND rev=${rev} AND NOT EXISTS(SELECT 1 FROM icm_orders WHERE id=${input.id}::uuid) RETURNING id)
+ INSERT INTO icm_orders(id,details) SELECT ${input.id}::uuid,${JSON.stringify({...q,buyer})}::jsonb FROM changed RETURNING id`
+ return written.length?result({id:written[0].id}):stale()
+}

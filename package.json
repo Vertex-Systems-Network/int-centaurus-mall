@@ -5,7 +5,9 @@
   "main": "worker.mjs",
   "scripts": {
     "test": "node test.mjs && node test-store.mjs",
-    "build": "esbuild live/main.mjs --bundle --minify --format=esm --loader:.html=text --outfile=dist/_worker.js"
+    "build": "npm --prefix console run generate && node pack.mjs",
+    "setup": "node --env-file-if-exists=.env.local setup.mjs",
+    "check": "npm test && npm run build"
   },
   "keywords": [],
   "author": "",
