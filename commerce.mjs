@@ -61,22 +61,59 @@ export function quote(input,items,config){
 }
 export async function orders(request,sql,action){
  const result=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}})
- if(action==='orders'&&request.method==='GET'){
- const start=Number(new URL(request.url).searchParams.get('offset')||0)
+ let input
+ if(request.method==='POST'){
+ const raw=await request.text()
+ if(raw.length>16000)return result({},413)
+ try{input=JSON.parse(raw);if(!input||typeof input!=='object')throw Error()}catch{return result({},400)}
+ }
+ if(action==='orders'&&(request.method==='GET'||input?.action==='search')){
+ const params=input?new URLSearchParams(input):new URL(request.url).searchParams
+ const segment=params.get('segment')||''
+ const start=Number(params.get('offset')||0)
  if(!Number.isSafeInteger(start)||start<0)return result({},400)
+ const view=params.get('view'),q=(params.get('q')||'').trim(),status=params.get('status')||'',market=params.get('market')||'',email=params.get('email')||''
+ if(q.length>300||email.length>300||status&&!Object.hasOwn(stages,status)||market&&!Object.hasOwn(markets,market))return result({},400)
+ if(view==='summary'){
+ const totals=await sql`SELECT details->>'market' AS market,status,count(*)::int AS n,sum((details->>'total')::numeric)::text AS amount FROM icm_orders GROUP BY 1,2 ORDER BY 1,2`
+ const recent=await sql`SELECT id,created_at,status,details FROM icm_orders ORDER BY created_at DESC,id LIMIT 5`
+ const coupons=await sql`SELECT details->>'market' AS market,details->>'code' AS code,count(*)::int AS uses,sum((details->>'discount')::numeric)::text AS discount,sum((details->>'total')::numeric)::text AS value FROM icm_orders WHERE status NOT IN ('Cancelled','Returned') AND coalesce(details->>'code','')<>'' GROUP BY 1,2 ORDER BY 3 DESC,1,2`
+ return result({totals,recent,coupons})
+ }
+ if(view==='Customers'){
+ const rows=await sql`WITH buyers AS (
+ SELECT lower(details#>>'{buyer,email}') AS email,details->'buyer' AS buyer,created_at,id FROM icm_orders WHERE (${market}::text='' OR details->>'market'=${market})
+ ), grouped AS (
+ SELECT email,(jsonb_agg(buyer ORDER BY created_at DESC,id)->0) AS buyer,count(*)::int AS n,max(created_at) AS last_order FROM buyers
+ GROUP BY email HAVING bool_or(strpos(lower(buyer::text),lower(${q}::text))>0))
+ SELECT *,count(*) OVER()::int AS matches FROM grouped WHERE (${segment}::text='' OR (${segment}='repeat' AND n>1) OR (${segment}='first' AND n=1)) ORDER BY last_order DESC,email LIMIT 50 OFFSET ${start}`
+ return result(rows)
+ }
+ if(view==='Orders')return result(await sql`SELECT id,created_at,status,details,count(*) OVER()::int AS matches FROM icm_orders
+ WHERE (${market}::text='' OR details->>'market'=${market}) AND (${status}::text='' OR status=${status})
+ AND (${email}::text='' OR lower(details#>>'{buyer,email}')=lower(${email}))
+ AND strpos(lower(id::text||' '||details::text),lower(${q}::text))>0 ORDER BY created_at DESC,id LIMIT 50 OFFSET ${start}`)
  return result(await sql`SELECT id,created_at,status,details FROM icm_orders ORDER BY created_at DESC,id LIMIT 100 OFFSET ${start}`)
  }
  if(request.method!=='POST')return result({},405)
- const raw=await request.text()
- if(raw.length>16000)return result({},413)
- let input
- try{input=JSON.parse(raw);if(!input||typeof input!=='object')throw Error()}catch{return result({},400)}
  const [state]=await sql`SELECT rev,items,config FROM icm_catalog WHERE id=1`
  const {rev,items}=state
  const stale=()=>result({error:'Data changed. Refresh and retry.'},409)
  if(action==='orders'){
  const [old]=await sql`SELECT status,details FROM icm_orders WHERE id::text=${input.id}`
- if(!old||!stages[old.status]?.includes(input.status))return stale()
+ if(!old)return stale()
+ const details=old.details
+ if(input.action==='fulfillment'){
+ if(typeof input.note!=='string'||input.note.length>1500||typeof input.tracking!=='string'||input.tracking.length>150||typeof input.carrier!=='string'||input.carrier.length>100)return result({},400)
+ const version=details.version??0
+ if(input.version!==version)return stale()
+ const next={...details,version:version+1,note:input.note.trim(),tracking:input.tracking.trim(),carrier:input.carrier.trim()}
+ const saved=await sql`UPDATE icm_orders SET details=${JSON.stringify(next)}::jsonb,updated_at=now() WHERE id::text=${input.id} AND details=${JSON.stringify(details)}::jsonb RETURNING details`
+ return saved.length?result(saved[0]):stale()
+ }
+ if(!stages[old.status]?.includes(input.status))return stale()
+ const event={status:input.status,at:new Date().toISOString()}
+
  if(['Cancelled','Returned'].includes(input.status)){
  for(const x of old.details.lines){
  let p=items.find(r=>r.sku===x.sku)?.prices[old.details.market]
@@ -84,7 +121,7 @@ export async function orders(request,sql,action){
  p.stock+=x.n
  }}
  const updated=await sql`WITH changed AS (UPDATE icm_catalog SET rev=rev+1,items=${JSON.stringify(items)}::jsonb,updated_at=now() WHERE id=1 AND rev=${rev} RETURNING id)
- UPDATE icm_orders SET status=${input.status},updated_at=now() WHERE id::text=${input.id} AND status=${old.status} AND EXISTS(SELECT 1 FROM changed) RETURNING id`
+ UPDATE icm_orders SET status=${input.status},details=jsonb_set(details,'{history}',COALESCE(details->'history','[]'::jsonb)||${JSON.stringify([event])}::jsonb),updated_at=now() WHERE id::text=${input.id} AND status=${old.status} AND EXISTS(SELECT 1 FROM changed) RETURNING id`
  return updated.length?result({ok:true}):stale()
  }
  let q

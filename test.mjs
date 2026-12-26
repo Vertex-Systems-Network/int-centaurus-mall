@@ -49,5 +49,17 @@ assert.equal((await order('orders',{id:input.id,status:'Cancelled'})).status,409
 assert.equal((await (await call('GET')).json()).rows[0].prices.KW.stock,4)
 console.log('COD totals, duplicate request, stock decrement and cancellation passed')
 
-await db.close()
 console.log('Postgres read, write, stale revision, validation and missing key passed.')
+const report=async query=>(await orders(new Request('https://example.org/api/orders?'+query),sql,'orders')).json()
+assert.equal((await report('view=summary')).totals[0].n,1)
+assert.equal((await report('view=Customers&q=Person'))[0].n,1)
+assert.equal((await report('view=Orders&market=AE')).length,0)
+assert.equal((await report('view=Orders&status=Cancelled&q=qa1'))[0].details.history[0].status,'Cancelled')
+const tracking={action:'fulfillment',id:input.id,version:0,note:'Internal',carrier:'Test',tracking:'123'}
+assert.equal((await order('orders',tracking)).status,200)
+assert.equal((await order('orders',tracking)).status,409)
+assert.equal((await report('view=Orders&email=qa%40example.org'))[0].details.note,'Internal')
+console.log('Orders, reports and concurrent notes passed')
+assert.equal((await report("view=summary")).coupons.length,0)
+assert.equal((await (await order("orders",{action:"search",view:"Customers",segment:"repeat"})).json()).length,0)
+await db.close()
