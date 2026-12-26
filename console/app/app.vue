@@ -69,6 +69,7 @@ const sessionChannel=typeof BroadcastChannel!=='undefined'?new BroadcastChannel(
 const countryOpen=ref(false)
 const flag=(code:string)=>'/flags/'+code.toLowerCase()+'.svg'
 const reloadData=async()=>{reloading.value=true;try{await load()}finally{reloading.value=false}}
+watch(()=>config.value.driveClient,()=>{drive.value=null})
 function reset(){
  demo.value=false;simulate=null;extra.value=[];
  designDirty.value=false;
@@ -244,14 +245,53 @@ function removeDiscount(j:number){if(confirm(L('Remove')+' '+config.value.deals[
 function saveSettings(){write(rows.value,page.value)}
 provide('library',{pick,thumb,ar:isAr})
 const library=computed(()=>uniq([...extra.value,...config.value.media,config.value.logo,config.value.mark,...gallery.value,...(draft.value?pics.value:[]),draft.value?.image,...[config.value.theme,config.value.themeDraft].flatMap(t=>t?[t.emptyImage,...t.sections.map((s:any)=>s.image),...t.pages.map((p:any)=>p.image)]:[])]).filter(u=>u.startsWith('https://')))
+let loadingGoogle:Promise<void>|null=null
+function prepareGoogle(){
+ if((window as any).google?.accounts?.oauth2)return Promise.resolve()
+ if(!loadingGoogle)loadingGoogle=new Promise<void>((resolve,reject)=>{
+ const script=document.createElement('script')
+ script.src='https://accounts.google.com/gsi/client'
+ script.onload=()=>resolve()
+ script.onerror=()=>{loadingGoogle=null;script.remove();reject(Error('Google could not load. Check your connection or content blocker.'))}
+ document.head.append(script)
+ })
+ return loadingGoogle
+}
+watch(()=>[page.value,config.value.driveClient],()=>{
+ if(!demo.value&&config.value.driveClient&&page.value==='Channels')prepareGoogle().catch(()=>{})
+})
 function driveConnect(){
  if(demo.value)return
- if(!config.value.driveClient)return warn(isAr.value?'افتح القنوات ثم دليل إعداد الخدمات واربط Google Drive.':'Open Channels → API setup guide → Google Drive. Save the web client ID first.')
- const connectBtn=trigger;connectBtn?.setAttribute('aria-busy','true')
+ const id=config.value.driveClient
+ if(!id)return warn(isAr.value?'افتح القنوات ثم دليل إعداد الخدمات واربط Google Drive.':'Open Channels → API setup guide → Google Drive. Save the web client ID first.')
+ if(id!==JSON.parse(initialConfig).driveClient)return warn(isAr.value?'احفظ التغييرات أولاً':'Click Save changes before connecting Google Drive.')
+ const connectBtn=trigger
+ connectBtn?.setAttribute('aria-busy','true')
  const stop=()=>connectBtn?.removeAttribute('aria-busy')
- const start=()=>{try{(window as any).google.accounts.oauth2.initTokenClient({client_id:config.value.driveClient,scope:'https://www.googleapis.com/auth/drive.file',callback:(r:any)=>{stop();if(r.error)return warn('Drive authorization failed');drive.value=r.access_token;flash('Drive connected for this session')},error_callback:()=>{stop();warn('Google authorization was closed or blocked')}}).requestAccessToken()}catch(e){stop();warn(e)}}
- if((window as any).google)return start()
- const script=document.createElement('script');script.src='https://accounts.google.com/gsi/client';script.onload=start;script.onerror=()=>{stop();warn('Google could not load')};document.head.append(script)
+ error.value=''
+ if(!(window as any).google?.accounts?.oauth2){
+ prepareGoogle().then(()=>flash(isAr.value?'اضغط على الربط مرة أخرى':'Google is ready. Click Connect Drive again.')).catch(warn).finally(stop)
+ return
+ }
+ try{
+ const client=(window as any).google.accounts.oauth2.initTokenClient({
+ client_id:id,scope:'https://www.googleapis.com/auth/drive.file',
+ callback:(r:any)=>{
+ stop()
+ if(!logged.value||demo.value||id!==config.value.driveClient)return
+ if(r.error||!r.access_token)return warn('Google Drive · '+(r.error||'No token')+' · Check the selected Google account and test users.')
+ drive.value=r.access_token
+ flash('Drive connected for this session')
+ },
+ error_callback:(e:any)=>{
+ stop()
+ if(e?.type==='popup_failed_to_open')return warn(isAr.value?'اسمح بالنوافذ المنبثقة ثم أعد المحاولة.':'Popup blocked. Allow pop-ups for '+location.origin+' and retry.')
+ if(e?.type==='popup_closed')return warn(isAr.value?'أغلقت نافذة Google قبل إتمام الربط.':'Google window closed before authorization finished. Select the registered test account and complete consent. If Google shows an error, note its code before closing.')
+ warn('Google Drive · '+(e?.type||'Unknown popup error'))
+ }
+ })
+ client.requestAccessToken({prompt:'select_account'})
+ }catch(e){stop();warn(e)}
 }
 async function sendImage(e:any){
  if(demo.value)return
