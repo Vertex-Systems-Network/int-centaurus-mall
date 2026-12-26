@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import {TabsRoot,TabsList,TabsTrigger,TabsContent} from 'reka-ui'
+import ReactPanel from "./ReactPanel.vue"
 import UiSuggest from "./UiSuggest.vue"
 import UiSelect from "./UiSelect.vue"
 import {LayoutDashboard,Package,Layers,Boxes,Image,Globe,ShoppingBag,TicketPercent,Users,Settings,Workflow,LogOut,Search,Plus,Menu,ExternalLink,ChevronRight,Download,Upload,Check,Trash2,RefreshCw,Store,ArrowLeft,Copy,PanelLeft} from '@lucide/vue'
@@ -248,7 +249,6 @@ function backup(csv=false){
  let a=document.createElement('a');a.href=URL.createObjectURL(new Blob([body]));a.download='catalog-'+Date.now()+(csv?'.csv':'.json');a.click();setTimeout(()=>URL.revokeObjectURL(a.href),3000)
 }
 async function restore(e:any){const btn=document.getElementById("importBtn");try{const f=e.target.files[0];if(!f)return;btn?.setAttribute("aria-busy","true");const data=JSON.parse(await f.text());validate(data.rows);if(confirm(mode.value+' · '+data.rows.length+' SKUs?'))write(mode.value==='Merge'?[...rows.value,...data.rows]:data.rows)}catch(e){warn(e)}finally{e.target.value='';btn?.removeAttribute('aria-busy')}}
-function removeDiscount(j:number){if(confirm(L('Remove')+' '+config.value.deals[j].code+'?'))config.value.deals.splice(j,1)}
 function saveSettings(){write(rows.value,page.value)}
 provide('library',{pick,thumb,ar:isAr})
 let loadingGoogle:Promise<void>|null=null
@@ -266,7 +266,27 @@ function prepareGoogle(){
 watch(()=>[page.value,config.value.driveClient],()=>{
  if(!demo.value&&config.value.driveClient&&['Settings','Media'].includes(page.value))prepareGoogle().catch(()=>{})
 })
+let tokenTimer:any
+watch(drive,v=>{if(!v)clearTimeout(tokenTimer)})
+onBeforeUnmount(()=>clearTimeout(tokenTimer))
+function disconnectDrive(){
+ const token=drive.value
+ if(!token||busy.value||demo.value)return
+ if(!confirm(isAr.value?'إلغاء جميع أذونات Google لهذا التطبيق؟ ستبقى الملفات والروابط المشتركة.':'Revoke all Google permissions granted to this app for this account? Files and shared links will remain.'))return
+ task(async()=>{
+ const result=await new Promise<any>((resolve,reject)=>{
+ const timeout=setTimeout(()=>reject(Error('Google did not confirm disconnection. Please retry.')),15000)
+ try{(window as any).google.accounts.oauth2.revoke(token,(r:any)=>{clearTimeout(timeout);resolve(r)})}catch(e){clearTimeout(timeout);reject(e)}
+ })
+ if(!result?.successful&&result?.error!=='invalid_token')throw Error('Google could not confirm disconnection. Please retry.')
+ if(drive.value===token)drive.value=null
+ flash(result.successful?(isAr.value?'تم قطع اتصال درايف':'Google Drive disconnected'):'Session expired or already revoked. Check Google Account permissions.')
+ })
+}
+const channelData=computed(()=>({ar:isAr.value,id:config.value.driveClient,connected:!!drive.value,demo:demo.value,busy:busy.value,origin,connect:driveConnect,disconnect:disconnectDrive,onId:(id:string)=>{config.value.driveClient=id}}))
+const discountData=computed(()=>({ar:isAr.value,initial:copy(config.value.deals),market:market.value,active:[...config.value.activeMarkets],products:rows.value,report:coupons.value,update:(deals:any[])=>{config.value.deals=copy(deals)},money}))
 function driveConnect(){
+ if(drive.value)return
  if(demo.value)return
  const id=config.value.driveClient
  if(!id)return warn(isAr.value?'افتح القنوات ثم دليل إعداد الخدمات واربط Google Drive.':'Open Settings → Channels → API setup guide → Google Drive. Save the web client ID first.')
@@ -286,7 +306,9 @@ function driveConnect(){
  stop()
  if(!logged.value||demo.value||id!==config.value.driveClient)return
  if(r.error||!r.access_token)return warn('Google Drive · '+(r.error||'No token')+' · Check the selected Google account and test users.')
+ clearTimeout(tokenTimer)
  drive.value=r.access_token
+ tokenTimer=setTimeout(()=>{if(drive.value===r.access_token)drive.value=null},Math.max(1,(Number(r.expires_in)||3600)-30)*1000)
  flash('Drive connected for this session')
  },
  error_callback:(e:any)=>{
@@ -455,17 +477,12 @@ const feed=(channel:string)=>origin+'/feeds/'+channel+'.csv?market='+market.valu
 <div class="split"><section class="box" v-for="m in codes"><small>{{L(countries[m])}}</small><h2>{{money(totals.find(x=>x.market===m&&x.status==='Delivered')?.amount||0,m)}}</h2><p>{{isAr?'قيمة الطلبات المسلّمة':'Delivered order value'}}</p>
 <div class="line" v-for="x in totals.filter(x=>x.market===m)"><span>{{L(x.status)}} · {{x.n}}</span><b>{{money(x.amount,m)}}</b></div></section></div>
 </section>
-<section v-else-if="page==='Discounts'" class="box">
-<details style="margin-bottom:20px"><summary style="cursor:pointer">{{isAr?'تقرير استخدام القسائم':'Discount performance'}} · {{coupons.length}}</summary>
-<p>{{isAr?'باستثناء الطلبات الملغاة والمرتجعة':'All time, excluding cancellations and returns'}}</p>
-<div class="scroll"><table><thead><tr><th>{{L('Code')}}</th><th>{{L('Orders')}}</th><th>{{L('Discount')}}</th><th>{{isAr?'قيمة الطلبات':'Order value'}}</th></tr></thead>
-<tbody><tr v-for="c in coupons"><td>{{c.code}}</td><td>{{c.uses}}</td><td>{{money(c.discount,c.market)}}</td><td>{{money(c.value,c.market)}}</td></tr></tbody></table></div></details><button @click="config.deals.push({code:'',market,type:'Percent',min:0,value:10,expiry:'',enabled:true})"><Plus/> {{L('New discount')}}</button><p>{{L('One code per checkout. Expiry is inclusive through midnight UTC.')}}</p>
-<div class="deal" v-for="(d,j) in config.deals"><label>{{L('Code')}}<input maxlength="32" v-model.trim="d.code"></label><label>{{L('Market')}}<UiSelect v-model="d.market" :items="codes.filter(c=>config.activeMarkets.includes(c)||c===d.market)"/></label><label>{{L('Type')}}<UiSelect v-model="d.type" :items="['Percent','Fixed','Shipping'].map(value=>({value,label:L(value)}))"/></label><label>{{L('Value')}}<input type="number" min="0" :disabled="d.type==='Shipping'" v-model.number="d.value"></label><label>{{L('Min. subtotal')}}<input type="number" min="0" v-model.number="d.min"></label><label>{{L('Expires')}}<input type="date" v-model="d.expiry"></label><label class="check"><input type="checkbox" v-model="d.enabled">{{L('Active')}}</label><button class="danger" @click="removeDiscount(j)"><Trash2/> {{L('Remove')}}</button></div></section>
+<ReactPanel v-else-if="page==='Discounts'" panel="discounts" :key="rev+'-'+market" :data="discountData"/>
 <TabsRoot v-else-if="page==='Settings'" v-model="settingsTab" orientation="vertical" class="settingsShell" :dir="isAr?'rtl':'ltr'" activation-mode="manual">
 <TabsList class="settingsSide" aria-label="Settings"><TabsTrigger v-for="(label,i) in settingsTabs" :value="label" :key="label"><component :is="[Store,Users,Workflow,Globe,Boxes,Settings,Layers][i]"/>{{isAr?['هوية المتجر','خدمة العملاء','القنوات','التواصل الاجتماعي','خلاصات المخزون','البنية التحتية','دليل الإعداد'][i]:label}}</TabsTrigger></TabsList>
 <TabsContent class="settingsPanel" :value="settingsTabs[0]"><section class="box"><h2>{{L('Store identity')}}</h2><label>{{L('Store name')}}<input v-model.trim="config.name"></label><label>{{L('Default market')}}<UiSelect v-model="config.defaultMarket" :items="config.activeMarkets.map(value=>({value,label:L(countries[value])}))"/></label><ImageField v-model="config.logo" :label="isAr?'الشعار':'Horizontal logo'"/><ImageField v-model="config.mark" :label="isAr?'الأيقونة':'Icon'"/><label>{{L('Brand colour')}}<input type="color" v-model="config.accent"></label><label>{{L('Homepage title')}}<input v-model="config.headline"></label><label>{{L('Arabic title')}}<input dir="rtl" v-model="config.arabicHeadline"></label></section></TabsContent>
 <TabsContent class="settingsPanel" :value="settingsTabs[1]"><section class="box"><h2>{{L('Customer care')}}</h2><label>{{L('Contact email')}}<input type="email" v-model="config.email"></label><label v-for="k in ['privacy','shippingPolicy','returns']">{{L(k)}} URL<input type="url" placeholder="https://" v-model.trim="config[k]"></label><p>{{L('These links appear in the storefront footer. Keep checkout closed until delivery terms and customer data practices are ready.')}}</p></section></TabsContent>
-<TabsContent class="settingsPanel" :value="settingsTabs[2]"><section class="box"><h2>Google Drive</h2><label>{{L('Web OAuth client ID')}}<input v-model.trim="config.driveClient" placeholder="…apps.googleusercontent.com"></label><p>{{L('Enable Drive API and register this JavaScript origin in Google Cloud. Use a client ID only, never a secret.')}}</p><code>{{origin}}</code><button :disabled="demo" @click="driveConnect">{{L(drive?'Connected for this session':'Connect Google Drive')}}</button></section></TabsContent>
+<TabsContent class="settingsPanel" :value="settingsTabs[2]"><ReactPanel panel="channels" :key="rev" :data="channelData"/></TabsContent>
 <TabsContent class="settingsPanel" :value="settingsTabs[3]"><section class="box"><h2>{{L('Social profiles')}}</h2><label v-for="k in ['facebook','instagram','tiktok','youtube']">{{L(k)}}<input v-model.trim="config[k]" type="url" placeholder="https://"></label></section></TabsContent>
 <TabsContent class="settingsPanel" :value="settingsTabs[4]"><section class="box"><h2>{{isAr?'ملفات المخزون':'Inventory feeds'}} · {{market}}</h2><p>{{L('Register a URL in the corresponding catalogue manager. Feeds include public products only. This does not authorize an ads account.')}}</p><template v-for="k in ['meta','google','tiktok']"><label>{{L(k)}}<input readonly :value="feed(k)" @focus="($event.target as HTMLInputElement).select()"></label><a v-if="!demo" :href="feed(k)">{{L('Download CSV ↗')}}</a></template></section></TabsContent>
 <TabsContent class="settingsPanel" :value="settingsTabs[5]"><section class="box"><h2>{{L('Infrastructure')}}</h2><p>{{L('Database · Neon PostgreSQL')}}</p><p>{{isAr?'الاستضافة':'Hosting'}} · {{origin}}</p><p>{{L('Use the project setup command to provision a separate deployment. Credentials stay on the server.')}}</p></section></TabsContent>

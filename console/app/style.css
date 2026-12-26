@@ -18,3 +18,9 @@ nav button.current{background:#dce9df;color:#124832}
 .settingsSide button[data-state=active]{background:#e5f0e8;color:#124432;font-weight:650}
 .settingsSide button:hover{background:#f2f6f1}.settingsPanel{min-width:0;overflow-wrap:anywhere}.settingsPanel .box{display:grid;gap:15px;min-width:0}.settingsPanel .box>*{min-width:0}.settingsPanel .box>button{justify-self:start}
 @media(max-width:950px){.settingsShell{grid-template-columns:100%;gap:14px}.settingsSide{display:flex;overflow-x:auto}.settingsSide button{flex:none;white-space:nowrap}}
+button.danger.disconnect{color:white;background:#ae3027;border-color:#93261f;font-weight:650}
+button.danger.disconnect:hover{background:#902119}
+.rule{display:grid;gap:12px}.ruleFields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr));gap:12px}.ruleFields label{min-width:0}.choices{flex-wrap:wrap}
+.choices button[aria-pressed=true]{background:#164a36;color:white;border-color:#164a36}
+.ruleProducts{max-height:210px;overflow:auto;margin-top:10px}.ruleProducts label{padding:7px}
+[data-react-panel] summary{cursor:pointer;margin-block:12px}

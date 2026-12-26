@@ -45,7 +45,12 @@ export function settings(a={}){
  out.deals=(a.deals||[]).map(d=>{
  let code=String(d.code).trim().toUpperCase()
  if(!/^[A-Z0-9_-]{2,32}$/.test(code)||!Object.hasOwn(markets,d.market)||!['Percent','Fixed','Shipping'].includes(d.type)||!Number.isFinite(d.value)||d.value<0||d.value>999999||d.type!=='Shipping'&&!d.value||d.type==='Percent'&&d.value>100||!Number.isFinite(d.min)||d.min<0||d.expiry&&!/^\d{4}-\d\d-\d\d$/.test(d.expiry))throw Error('Check discount '+code)
- return {code,type:d.type,market:d.market,min:d.min,value:d.value,expiry:d.expiry||'',enabled:!!d.enabled}
+ const start=d.start??'',expiry=d.expiry??'',skus=d.skus??[],minQty=d.minQty??1
+ for(const date of [start,expiry])if(typeof date!=='string'||date&&(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date))throw Error('Check discount dates · '+code)
+ if(start&&expiry&&start>expiry)throw Error('Start date must be before expiry · '+code)
+ if(!Number.isInteger(minQty)||minQty<1||minQty>5940)throw Error('Check minimum quantity · '+code)
+ if(!Array.isArray(skus)||skus.length>2000||skus.some(s=>typeof s!=='string'||!/^[a-z0-9][a-z0-9._-]{0,63}$/i.test(s)))throw Error('Invalid discount SKUs')
+ return {code,type:d.type,market:d.market,min:d.min,value:d.value,start,expiry,skus:[...new Set(skus)],minQty,enabled:!!d.enabled}
  })
  if(new Set(out.deals.map(d=>d.code+'-'+d.market)).size!==out.deals.length)throw Error('Duplicate code for this market')
  return out
@@ -65,8 +70,12 @@ export function quote(input,items,config){
  let discount=0
  if(code){
  const d=config.deals.find(x=>x.code===code&&x.market===m&&x.enabled)
- if(!d||d.min>subtotal||d.expiry&&d.expiry<new Date().toISOString().slice(0,10))throw Error('Code unavailable for this order.')
- discount=round(d.type==='Shipping'?shipping:d.type==='Percent'?subtotal*d.value/100:Math.min(d.value,subtotal))
+ const today=new Date().toISOString().slice(0,10)
+ if(!d||d.min>subtotal||d.start&&d.start>today||d.expiry&&d.expiry<today)throw Error('Code unavailable for this order.')
+ const eligible=d.skus?.length?lines.filter(l=>d.skus.includes(l.sku)):lines
+ if(eligible.reduce((n,l)=>n+l.n,0)<(d.minQty??1))throw Error('Code unavailable for this order.')
+ const basis=round(eligible.reduce((sum,l)=>sum+l.price*l.n,0))
+ discount=round(d.type==='Shipping'?shipping:d.type==='Percent'?basis*d.value/100:Math.min(d.value,basis))
  }
  return {market:m,lines,subtotal,shipping,code,discount,total:round(subtotal+shipping-discount)}
 }
