@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import {LayoutDashboard,Package,Layers,Boxes,Image,Globe,ShoppingBag,TicketPercent,Users,Settings,Workflow,LogOut,Search,Plus,Menu,ExternalLink,ChevronRight,Download,Upload,Check,Trash2,RefreshCw,Store,ArrowLeft,Copy,PanelLeft} from '@lucide/vue'
+import Designer from './Designer.vue'
 import {currencies} from '../../locale.mjs'
 import {arabic} from './arabic'
 import {markets,digits,validate} from '../../shared.mjs'
 import {settings,stages} from '../../commerce.mjs'
-const nav={Home:LayoutDashboard,Orders:ShoppingBag,Products:Package,Collections:Layers,Inventory:Boxes,Customers:Users,Discounts:TicketPercent,Media:Image,Markets:Globe,Channels:Workflow,Settings}
+const nav={Home:LayoutDashboard,Storefront:PanelLeft,Orders:ShoppingBag,Products:Package,Collections:Layers,Inventory:Boxes,Customers:Users,Discounts:TicketPercent,Media:Image,Markets:Globe,Channels:Workflow,Settings}
 const codes=Object.keys(markets),countries={AE:'United Arab Emirates',SA:'Saudi Arabia',QA:'Qatar',KW:'Kuwait',BH:'Bahrain',OM:'Oman'}
 const txt=ref(''),logged=ref(false),busy=ref(false),error=ref(''),notice=ref(''),menu=ref(false),page=ref('Home'),market=ref('AE'),query=ref(''),filter=ref(''),selected=ref<string[]>([]),rows=ref<any[]>([]),config=ref<any>(settings()),orders=ref<any[]>([]),rev=ref(0),draft=ref<any>(null),idx=ref(-1),images=ref(''),tags=ref(''),group=ref(''),groupName=ref(''),members=ref<string[]>([]),stock=ref<any>({}),file=ref(),mode=ref('Merge'),summary=ref(''),editing=ref(false),offset=ref(0),bulk=ref('Draft'),focused=ref<any>(null),pageNo=ref(0),drive=ref<any>(null),upload=ref(),signal=ref(''),mediaTarget=ref(0)
 const origin=location.origin,copy=(x:any)=>JSON.parse(JSON.stringify(x)),uniq=(a:any[])=>[...new Set(a.filter(Boolean))],lower=(s:any)=>String(s||'').toLowerCase()
@@ -39,6 +40,7 @@ const countryOpen=ref(false)
 const flag=(code:string)=>'/flags/'+code.toLowerCase()+'.svg'
 const reloadData=async()=>{reloading.value=true;try{await load()}finally{reloading.value=false}}
 function reset(){
+ designDirty.value=false;
  logged.value=false;drive.value=null;txt.value='';rows.value=[];orders.value=[];offset.value=0;config.value=settings();initialConfig=JSON.stringify(config.value);countryOpen.value=false
  summary.value='';notice.value='';members.value=[];images.value='';tags.value='';open('Home')
 }
@@ -77,24 +79,60 @@ onMounted(async()=>{
  }catch(e){warn(e)}finally{restoring.value=false}
 })
 onBeforeUnmount(()=>{document.removeEventListener('click',capture,true);window.removeEventListener('pageshow',checkTab);sessionChannel?.close()})
-const active=computed(()=>rows.value.filter(r=>r.status==='Active'&&r.prices[market.value])),units=computed(()=>active.value.reduce((s,r)=>s+r.prices[market.value].stock,0)),low=computed(()=>active.value.filter(x=>x.prices[market.value].stock<=5)),collections=computed(()=>uniq(rows.value.flatMap(r=>r.collections||[])).sort()),gallery=computed(()=>uniq(rows.value.flatMap(r=>[r.image,...r.gallery||[]]))),pending=computed(()=>orders.value.filter(o=>o.status==='Pending'))
-const filtered=computed(()=>rows.value.filter(r=>(!filter.value||filter.value===r.status)&&lower([r.title,r.sku,r.arabic,r.brand,r.category,r.variant,...r.collections||[]].join(' ')).includes(lower(query.value))&&(page.value!=='Inventory'||r.prices[market.value])))
-const visible=computed(()=>filtered.value.slice(pageNo.value*25,pageNo.value*25+25))
+const active=computed(()=>rows.value.filter(r=>r.status==='Active'&&r.prices[market.value])),units=computed(()=>active.value.reduce((s,r)=>s+r.prices[market.value].stock,0)),low=computed(()=>active.value.filter(x=>x.prices[market.value].stock<=(config.value.theme?.low??5))),collections=computed(()=>uniq(rows.value.flatMap(r=>r.collections||[])).sort()),gallery=computed(()=>uniq(rows.value.flatMap(r=>[r.image,...r.gallery||[]]))),pending=computed(()=>orders.value.filter(o=>o.status==='Pending'))
+const choices=['Status','Price','Stock','Category']
+const columns=ref([...choices]),level=ref('All'),size=ref(25),sort=ref('Default')
+const views=computed(()=>config.value.views.filter((v:any)=>v.scope===page.value))
+function useView(v:any){
+ if(!clean())return
+ open(page.value)
+ market.value=v.market
+ sessionStorage.setItem('store-market',v.market)
+ query.value=v.q;filter.value=v.status;columns.value=[...v.columns];level.value=v.level;size.value=v.size;sort.value=v.sort
+}
+function storeView(remove?:any){
+ if(dirty.value||busy.value)return
+ const name=remove?.name??prompt(isAr.value?'اسم العرض':'View name')?.trim()
+ if(!name)return
+ const same=(v:any)=>v.scope===page.value&&v.name===name
+ if(config.value.views.some(same)&&!confirm((remove?L('Delete'):L('Replace'))+' '+name+'?'))return
+ const list=config.value.views.filter((v:any)=>!same(v))
+ const v={name,scope:page.value,market:market.value,status:filter.value,q:query.value,level:level.value,size:size.value,columns:[...columns.value],sort:sort.value}
+ if(!remove)list.push(v)
+ write(rows.value,page.value,{...config.value,views:list},'Saved to Neon',v)
+}
+const filtered=computed(()=>{
+ const price=(r:any)=>r.prices[market.value]
+ const result=rows.value.filter(r=>{
+ const n=price(r)?.stock
+ return (!filter.value||filter.value===r.status)&&lower([r.title,r.sku,r.arabic,r.brand,r.category,r.variant,...r.collections||[]].join(' ')).includes(lower(query.value))&&(page.value!=='Inventory'||price(r))&&(level.value==='All'||(level.value==='Sold out'?n===0:level.value==='In stock'?n>0:n<=(config.value.theme?.low??5)))
+ })
+ if(sort.value==='Default')return result
+ if(sort.value==='Title')return result.sort((a,b)=>a.title.localeCompare(b.title))
+ const val=(r:any)=>sort.value.startsWith('Stock')?price(r)?.stock:price(r)?.sale??price(r)?.price
+ return result.sort((a,b)=>!price(a)||!price(b)?Number(!!price(b))-Number(!!price(a)):(val(a)-val(b))*(sort.value.endsWith('↓')?-1:1))
+})
+const visible=computed(()=>filtered.value.slice(pageNo.value*size.value,(pageNo.value+1)*size.value))
+watch([level,size,sort],()=>{pageNo.value=0;selected.value=[]})
+
 const customers=computed(()=>{let map=new Map();for(let o of orders.value){let b=o.details.buyer,k=lower(b.email);if(!map.has(k))map.set(k,{...b,count:0});map.get(k).count++}return [...map.values()]})
 const displayOrders=computed(()=>orders.value.filter(o=>(!filter.value||filter.value===o.status)&&lower(JSON.stringify(o)).includes(lower(query.value))))
-const dirty=computed(()=>JSON.stringify(config.value)!==initialConfig||Object.keys(stock.value).length>0||editing.value||draft.value&&initial!==JSON.stringify([draft.value,images.value,tags.value]))
+const designDirty=ref(false)
+const dirty=computed(()=>designDirty.value||JSON.stringify(config.value)!==initialConfig||Object.keys(stock.value).length>0||editing.value||draft.value&&initial!==JSON.stringify([draft.value,images.value,tags.value]))
 function clean(){return !busy.value&&(!dirty.value||confirm(L('Discard unsaved changes?')))}
 window.onbeforeunload=e=>{if(logged.value&&dirty.value){e.preventDefault();e.returnValue=true}}
 function open(p:string){
+ columns.value=[...choices];level.value='All';size.value=25;sort.value='Default'
+
  if(logged.value)sessionStorage.setItem('store-section',p);page.value=p;menu.value=false;countryOpen.value=false;query.value='';filter.value='';draft.value=null;focused.value=null;editing.value=false;selected.value=[];stock.value={};pageNo.value=0;error.value='';scrollTo(0,0)
 }
-function go(p:string){if(!clean())return;config.value=JSON.parse(initialConfig);open(p);offset.value=0;task(reloadData)}
+function go(p:string){if(!clean())return;designDirty.value=false;config.value=JSON.parse(initialConfig);open(p);offset.value=0;task(reloadData)}
 function refresh(){if(clean()){open(page.value);task(reloadData)}}
 function changeMarket(e:any){countryOpen.value=false;if(!clean()){e.target.value=market.value;return}market.value=e.target.value;sessionStorage.setItem('store-market',market.value);config.value=JSON.parse(initialConfig);open(page.value)}
-function write(next:any[],to='Products',conf=config.value){task(async()=>{
+function write(next:any[],to='Products',conf=config.value,message='Saved to Neon',view?:any){task(async()=>{
  validate(next);const checked=settings(conf)
  const d=await api('catalog',{rev:rev.value,rows:next,config:checked},'PUT')
- rev.value=d.rev;rows.value=next;config.value=checked;initialConfig=JSON.stringify(checked);open(to);flash('Saved to Neon')
+ rev.value=d.rev;rows.value=next;config.value=checked;initialConfig=JSON.stringify(checked);designDirty.value=false;if(!view)open(to);flash(message)
 })}
 function money(v:number,m=market.value){return markets[m]+' '+Number(v).toFixed(digits(m))}
 function thumb(u:string){let id=u?.match(/^https:\/\/drive\.google\.com\/file\/d\/([\w-]+)/);return id?'https://drive.google.com/thumbnail?id='+id[1]+'&sz=w600':u}
@@ -168,7 +206,7 @@ const feed=(channel:string)=>origin+'/feeds/'+channel+'.csv?market='+market.valu
 <aside :class="{show:menu}"><nav><button v-for="(icon,k) in nav" :key="k" @click="go(String(k))" :class="{current:k===page}"><component :is="icon"/>{{L(k)}}<span v-if="k==='Orders'&&pending.length" class="chip">{{pending.length}}</span></button></nav><div class="note"><b>{{L('● Neon connected')}}</b><p>{{isAr?'إصدار الكتالوج':'Catalogue revision'}} {{rev}}</p></div></aside>
 <main>
 <div class="bar"><h1><button v-if="draft||focused||editing" @click="go(page)"><ArrowLeft/></button>{{L(draft?(idx<0?'Add product':'Edit product'):focused?'Order details':page==='Home'?'Store overview':page)}}</h1>
-<div class="actions" :inert="busy"><div class="curr" @click.stop @focusout="!$event.currentTarget.contains($event.relatedTarget)&&(countryOpen=false)">
+<div class="actions" :inert="busy"><div v-if="page!=='Storefront'" class="curr" @click.stop @focusout="!$event.currentTarget.contains($event.relatedTarget)&&(countryOpen=false)">
 <button :disabled="busy" :aria-label="L('Market')" :aria-expanded="countryOpen" @click="countryOpen=!countryOpen"><img :src="flag(market)" alt="">{{currencies[market][isAr?1:0]}} <bdi>{{markets[market]}}</bdi> ⌄</button>
 <div v-if="countryOpen" class="currOpts"><button v-for="m in codes" :aria-current="market===m" @click="changeMarket({target:{value:m}})"><img :src="flag(m)" alt="">{{currencies[m][isAr?1:0]}} <bdi>{{markets[m]}}</bdi></button></div></div>
 <button v-if="['Products','Home'].includes(page)&&!draft" class="primary" @click="edit()"><Plus/> {{L('Add product')}}</button>
@@ -182,13 +220,14 @@ const feed=(channel:string)=>origin+'/feeds/'+channel+'.csv?market='+market.valu
 <div v-else class="bones box"><i class="sk-heading"/><i class="sk-field"/><div v-for="n in 6" class="sk-row"><i class="sk-icon"/><i/><i/><i class="sk-button"/></div></div>
 </div>
 <fieldset v-else :disabled="busy">
-<template v-if="page==='Home'">
+<Designer v-if="page==='Storefront'" :key="rev" :config="config" :rows="rows" :market="market" :ar="isAr" @changed="designDirty=$event" @commit="(cfg,action)=>write(rows,'Storefront',cfg,action==='draft'?'Draft saved':'Storefront published')"/>
+<template v-else-if="page==='Home'">
 <div class="stats"><button v-for="x in [['Active SKUs',active.length,'Products'],['Available units',units,'Inventory'],['Low or sold out',low.length,'Inventory'],['Pending orders',pending.length,'Orders']]" @click="go(String(x[2]))"><span>{{L(x[0])}} <ChevronRight/></span><strong>{{x[1]}}</strong></button></div>
 <div class="split">
 <div class="stack"><div class="hero"><small>{{L(countries[market])}} · {{markets[market]}}</small><h2>{{L(active.length?'Your catalogue is live':'Prepare your catalogue')}}</h2><p>{{L(active.length?'Manage prices, variants and stock for this market.':'Add your first product, choose a market and set its status to Active.')}}</p><button @click="go('Products')">{{L('Manage products')}} <ChevronRight/></button></div>
 <div class="box"><div class="bar"><h2>{{L('Stock by market')}}</h2><button @click="go('Markets')">{{L('Manage')}}</button></div><div class="region" v-for="m in codes"><span>{{L(countries[m])}}</span><div class="meter"><i :style="{width:(rows.filter(r=>r.status==='Active'&&r.prices[m]).length/Math.max(1,rows.length)*100)+'%'}"></i></div><b>{{rows.filter(r=>r.status==='Active'&&r.prices[m]).length}} {{isAr?'منتج':'SKUs'}}</b></div></div></div>
 <div class="stack"><div class="box"><h2>{{L('Store setup')}}</h2><button class="line" v-for="x in [['Brand & policies',config.email,'Settings'],['Product catalogue',rows.length,'Products'],['Google Drive client',config.driveClient,'Channels'],['COD shipping',Object.keys(config.shipping).length,'Markets']]" @click="go(String(x[2]))"><span :class="x[1]?'done':'circle'">{{x[1]?'✓':'○'}}</span>{{L(x[0])}} <ChevronRight/></button></div>
-<div class="box"><h2>{{L('Needs restocking')}}</h2><p v-if="!low.length">{{L('No products below six units.')}}</p><button class="line" v-for="r in low.slice(0,6)" @click="edit(r)">{{r.sku}} <b>{{r.prices[market].stock}} {{isAr?'متبقية':'left'}}</b></button></div>
+<div class="box"><h2>{{L('Needs restocking')}}</h2><p v-if="!low.length">{{isAr?'لا توجد منتجات منخفضة المخزون':'No active SKUs at or below the stock threshold.'}}</p><button class="line" v-for="r in low.slice(0,6)" @click="edit(r)">{{r.sku}} <b>{{r.prices[market].stock}} {{isAr?'متبقية':'left'}}</b></button></div>
 <div class="box"><h2>{{L('Recent orders')}}</h2><p v-if="!orders.length">{{L('Orders will appear here after checkout opens.')}}</p><button class="line" v-for="o in orders.slice(0,5)" @click="open('Orders');focused=o">{{o.id.slice(0,8)}} <b>{{L(o.status)}}</b></button><p>{{L('Order counts cover the latest 100 orders.')}}</p></div></div></div>
 </template>
 <form v-else-if="draft" class="split" id="editor" @submit.prevent="submit">
@@ -202,11 +241,20 @@ const feed=(channel:string)=>origin+'/feeds/'+channel+'.csv?market='+market.valu
 <button class="primary">{{L('Save product')}}</button><button v-if="idx>=0" class="danger" type="button" @click="remove"><Trash2/> {{L('Delete SKU')}}</button></div></form>
 <template v-else-if="page==='Products'||page==='Inventory'">
 <div class="box"><div class="bar"><div class="tabs"><button v-for="s in ['','Active','Draft','Archived']" :class="{chosen:filter===s}" @click="filter=s;pageNo=0">{{L(s||'All')}}</button></div><input class="find" type="search" v-model="query" :placeholder="L('Search catalogue')" @input="pageNo=0"></div>
+<div class="row" style="flex-wrap:wrap;margin-block:12px">
+<select aria-label="Availability" v-model="level" style="width:auto"><option v-for="v in ['All','Low stock','Sold out','In stock']" :value="v">{{L(v)}}</option></select>
+<select aria-label="Sort" v-model="sort" style="width:auto"><option v-for="v in ['Default','Title','Stock ↑','Stock ↓','Price ↑','Price ↓']" :value="v">{{L(v)}}</option></select>
+<select aria-label="Rows per page" v-model="size" style="width:auto"><option v-for="v in [10,25,50,100]" :value="v">{{v}} / {{isAr?'صفحة':'page'}}</option></select>
+<details><summary style="cursor:pointer">{{isAr?'الأعمدة':'Columns'}}</summary><label v-for="c in choices"><input type="checkbox" v-model="columns" :value="c" :disabled="c==='Stock'&&page==='Inventory'">{{L(c)}}</label></details>
+<button :disabled="dirty||busy" @click="storeView()">{{isAr?'حفظ العرض':'Save view'}}</button>
+<button :disabled="dirty||busy" @click="open(page)">{{isAr?'إعادة ضبط':'Reset'}}</button>
+</div>
+<div v-if="views.length" class="row" style="flex-wrap:wrap;margin-bottom:12px"><span v-for="v in views" :key="v.name"><button @click="useView(v)">{{v.name}} · {{v.market}}</button><button :aria-label="L('Delete')+' '+v.name" :disabled="dirty||busy" @click="storeView(v)">×</button></span></div>
 <div v-if="page==='Inventory'" class="bar"><p>{{Object.keys(stock).length}} {{isAr?'تعديلات':'edits'}} · {{L(countries[market])}}</p><button class="primary" @click="saveStock" :disabled="!Object.keys(stock).length">{{L('Save stock')}}</button></div>
 <div v-else-if="selected.length" class="row"><b>{{selected.length}} {{isAr?'محدد':'selected'}}</b><select v-model="bulk"><option value="Draft">{{L('Draft')}}</option><option value="Active">{{L('Active')}}</option><option value="Archived">{{L('Archived')}}</option></select><button @click="applyBulk">{{L('Apply status')}}</button><button @click="selected=[]">{{L('Clear')}}</button></div>
-<div class="scroll"><table><thead><tr><th v-if="page==='Products'"><input type="checkbox" :checked="!!visible.length&&visible.every(r=>selected.includes(r.sku))" @change="selectAll"></th><th>{{L('Product / SKU')}}</th><th>{{L('Status')}}</th><th>{{L('Price')}}</th><th>{{L('Stock')}}</th><th>{{L('Category')}}</th><th></th></tr></thead><tbody><tr v-for="r in visible" :key="r.sku"><td v-if="page==='Products'"><input type="checkbox" v-model="selected" :value="r.sku"></td><td><button class="plain" @click="edit(r)"><img v-if="r.image" :src="thumb(r.image)"><span>{{r.title}}<p>{{r.sku}} · {{r.variant}}</p></span></button></td><td><span :class="['chip',r.status]">{{L(r.status)}}</span></td><td>{{r.prices[market]?money(r.prices[market].sale??r.prices[market].price):'—'}}</td><td><input class="stock" v-if="page==='Inventory'" type="number" min="0" :value="stock[r.sku]??r.prices[market].stock" @input="stock[r.sku]=($event.target as HTMLInputElement).valueAsNumber"><span v-else>{{r.prices[market]?.stock??'—'}}</span></td><td>{{r.category}}</td><td><button @click="edit(r,true)">{{L('Add variant')}}</button></td></tr></tbody></table></div>
+<div class="scroll"><table><thead><tr><th v-if="page==='Products'"><input type="checkbox" :checked="!!visible.length&&visible.every(r=>selected.includes(r.sku))" @change="selectAll"></th><th>{{L('Product / SKU')}}</th><th v-if="columns.includes('Status')">{{L('Status')}}</th><th v-if="columns.includes('Price')">{{L('Price')}}</th><th v-if="columns.includes('Stock')||page==='Inventory'">{{L('Stock')}}</th><th v-if="columns.includes('Category')">{{L('Category')}}</th><th></th></tr></thead><tbody><tr v-for="r in visible" :key="r.sku"><td v-if="page==='Products'"><input type="checkbox" v-model="selected" :value="r.sku"></td><td><button class="plain" @click="edit(r)"><img v-if="r.image" :src="thumb(r.image)"><span>{{r.title}}<p>{{r.sku}} · {{r.variant}}</p></span></button></td><td v-if="columns.includes('Status')"><span :class="['chip',r.status]">{{L(r.status)}}</span></td><td v-if="columns.includes('Price')">{{r.prices[market]?money(r.prices[market].sale??r.prices[market].price):'—'}}</td><td v-if="columns.includes('Stock')||page==='Inventory'"><input class="stock" v-if="page==='Inventory'" type="number" min="0" :value="stock[r.sku]??r.prices[market].stock" @input="stock[r.sku]=($event.target as HTMLInputElement).valueAsNumber"><span v-else>{{r.prices[market]?.stock??'—'}}</span></td><td v-if="columns.includes('Category')">{{r.category}}</td><td><button @click="edit(r,true)">{{L('Add variant')}}</button></td></tr></tbody></table></div>
 <div v-if="!visible.length" class="empty"><Package/><h2>{{L(rows.length?'No matching SKUs':'Your catalogue is empty')}}</h2><button @click="edit()">{{L('Add product')}}</button></div>
-<div class="bar"><p>{{filtered.length}} {{isAr?'منتج · صفحة':'SKUs · Page'}} {{pageNo+1}}</p><div class="row"><button :disabled="!pageNo" @click="pageNo--">{{L('Previous')}}</button><button :disabled="filtered.length<=(pageNo+1)*25" @click="pageNo++">{{L('Next')}}</button></div></div></div>
+<div class="bar"><p>{{filtered.length}} {{isAr?'منتج · صفحة':'SKUs · Page'}} {{pageNo+1}}</p><div class="row"><button :disabled="!pageNo" @click="pageNo--">{{L('Previous')}}</button><button :disabled="filtered.length<=(pageNo+1)*size" @click="pageNo++">{{L('Next')}}</button></div></div></div>
 <div class="box row" v-if="page==='Products'"><button @click="backup(false)"><Download/> {{L('JSON backup')}}</button><button @click="backup(true)">{{L('Export CSV')}}</button><select v-model="mode"><option value="Merge">{{L('Merge')}}</option><option value="Replace">{{L('Replace')}}</option></select><button id="importBtn" @click="file.click()">{{L('Import JSON')}}</button><input ref="file" type="file" accept=".json" hidden @change="restore"></div></template>
 <section class="box" v-else-if="page==='Collections'">
 <template v-if="editing"><label>{{L('Name')}}<input maxlength="70" v-model="groupName"></label><input v-model="query" :placeholder="L('Filter products')"><label class="check" v-for="r in filtered"><input type="checkbox" :value="r.sku" v-model="members">{{r.title}} · {{r.sku}}</label><div class="row"><button class="primary" @click="saveGroup()">{{L('Save collection')}}</button><button v-if="group" class="danger" @click="saveGroup(true)">{{L('Remove collection')}}</button></div></template>

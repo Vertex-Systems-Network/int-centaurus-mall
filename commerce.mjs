@@ -1,7 +1,16 @@
+import {design} from './design.mjs'
 import {markets,digits} from './shared.mjs'
 export const stages={Pending:['Confirmed','Cancelled'],Confirmed:['Shipped','Cancelled'],Shipped:['Delivered','Returned'],Delivered:[],Cancelled:[],Returned:[]}
 export function settings(a={}){
  const out={}
+ const views=a.views??[]
+ if(!Array.isArray(views)||views.length>60)throw Error('Maximum 60 saved views')
+ out.views=views.map(v=>{
+ const {name,scope,market,status,q,level,size,columns,sort}=v
+ if(typeof name!=='string'||!name.trim()||name.length>60||!['Products','Inventory'].includes(scope)||!Object.hasOwn(markets,market)||!['','Draft','Active','Archived'].includes(status)||typeof q!=='string'||q.length>200||!['All','Low stock','Sold out','In stock'].includes(level)||![10,25,50,100].includes(size)||!Array.isArray(columns)||columns.some(c=>!['Status','Price','Stock','Category'].includes(c))||!['Default','Title','Stock ↑','Stock ↓','Price ↑','Price ↓'].includes(sort))throw Error('Invalid catalogue view')
+ return {name:name.trim(),scope,market,status,q,level,size,columns:[...new Set(columns)],sort}
+ })
+ for(const k of ['theme','themeDraft','previousTheme'])if(a[k]!=null)out[k]=design(a[k],k==='theme')
  for(const k of ['name','logo','mark','email','headline','arabicHeadline','driveClient','facebook','instagram','tiktok','youtube','privacy','shippingPolicy','returns','accent']){
  const v=String(a[k]??'').trim()
  if(v.length> (['logo','mark'].includes(k)?1500:400))throw Error('Field too long: '+k)

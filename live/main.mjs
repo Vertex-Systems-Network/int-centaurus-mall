@@ -35,7 +35,7 @@ export default {async fetch(request,env){
  return await orders(request,sql,pathname.slice(5))
  }
  const isFeed=/^\/feeds\/(meta|google|tiktok)\.csv$/.test(pathname)
- if(pathname==='/'||pathname.startsWith('/products/')||isFeed){
+ if(pathname==='/'||pathname.startsWith('/products/')||pathname.startsWith('/pages/')||isFeed){
  if(!['GET','HEAD'].includes(request.method))return new Response(null,{status:405})
  const [d]=await sql`SELECT items,config FROM icm_catalog WHERE id=1`
  if(isFeed)return feed(url,d.items)

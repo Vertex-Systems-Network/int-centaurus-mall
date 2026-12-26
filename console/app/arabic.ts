@@ -1,4 +1,5 @@
 export const arabic:Record<string,string>={
+ "Storefront":"تصميم المتجر", "Draft saved":"تم حفظ المسودة", "Storefront published":"تم نشر المتجر",
  "Commerce workspace": "مساحة إدارة المتجر",
  "Store admin": "إدارة المتجر",
  "Sign in to manage your catalogue, orders and channels.": "سجل الدخول لإدارة منتجاتك وطلباتك وقنوات البيع.",

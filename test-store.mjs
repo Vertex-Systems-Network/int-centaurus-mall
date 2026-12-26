@@ -17,3 +17,23 @@ assert.doesNotMatch(body,/hidden1|hidden2|supplierCost|9\.125/)
 product.title='</script><script>bad()'
 assert.ok(!render('/').body.includes(product.title))
 console.log('Storefront projection and metadata passed')
+import {defaults,safeLink,section} from './design.mjs'
+import {settings} from './commerce.mjs'
+const theme=defaults(), hidden=section()
+hidden.visible=false
+hidden.title[0]='secret_block'
+theme.sections.push(hidden)
+theme.pages.push({image:'',slug:'about',title:['About',''],copy:['Published page',''],area:'Header',visible:true})
+const draft=structuredClone(theme)
+draft.pages[0].copy[0]='secret_draft'
+const view={scope:'Products',market:'AE',q:'secret_query',sort:'Title',level:'All',status:'',size:10,columns:['Price'],name:'Saved'}
+const cfg=settings({theme,themeDraft:draft,previousTheme:draft,views:[view]})
+assert.deepEqual(settings(cfg).views,[view])
+assert.throws(()=>settings({views:[{...view,market:'invalid'}]}))
+assert.throws(()=>safeLink('javascript:alert(1)'))
+const custom=storefront(new URL('https://example.org/pages/about'),rows,page,cfg)
+assert.equal(custom.status,200)
+assert.match(custom.body,/Published page/)
+assert.doesNotMatch(custom.body,/secret_block|secret_draft|secret_query/)
+cfg.theme.pages[0].visible=false
+assert.equal(storefront(new URL('https://example.org/pages/about'),rows,page,cfg).status,404)
