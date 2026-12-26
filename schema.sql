@@ -14,3 +14,8 @@ CREATE TABLE IF NOT EXISTS icm_orders (
  updated_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS icm_order_time ON icm_orders(created_at DESC);
+CREATE TABLE IF NOT EXISTS icm_sessions (
+ token_hash text PRIMARY KEY,
+ expires_at timestamptz NOT NULL
+);
+CREATE INDEX IF NOT EXISTS icm_sessions_expiry ON icm_sessions(expires_at);

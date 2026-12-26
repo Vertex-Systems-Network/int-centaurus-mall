@@ -1,0 +1,7 @@
+<div role="status" aria-label="Loading" id="initial"><div><i></i><i></i><i></i><i></i><i></i></div></div>
+<style>
+#initial{min-height:100dvh;display:grid;place-items:center;background:#f8f8f2}#initial>div{box-sizing:border-box;width:min(92vw,430px);padding:32px;background:white;border-radius:18px;border-top:4px solid #104934}
+#initial i{display:block;margin:18px 0;border-radius:8px;width:100%;height:42px;background:linear-gradient(100deg,#eff1ee 28%,#f9faf7 50%,#eff1ee 72%);background-size:250%;animation:loadbar 1.35s infinite linear}
+#initial i:first-child{width:48px;height:48px}#initial i:nth-child(2){height:26px;width:62%}#initial i:nth-child(3){height:15px;width:78%}
+@keyframes loadbar{to{background-position:-180% 0}}@media(prefers-reduced-motion:reduce){#initial i{animation:none}}
+</style>

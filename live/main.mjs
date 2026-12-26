@@ -1,3 +1,4 @@
+import {session} from '../sessions.mjs'
 import {handle} from '../worker.mjs'
 import {neon} from '@neondatabase/serverless'
 import assets from 'nuxt-assets'
@@ -5,7 +6,7 @@ import shop from './shop.html'
 import {storefront,publicItems} from './catalog.mjs'
 import {orders,settings} from '../commerce.mjs'
 import {markets,digits} from '../shared.mjs'
-const headers={'Content-Type':'text/html;charset=UTF-8','Cache-Control':'no-store','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; img-src https: data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}
+const headers={'Content-Type':'text/html;charset=UTF-8','Cache-Control':'no-store','X-Frame-Options':'DENY','Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff','Content-Security-Policy':"default-src 'none'; img-src 'self' https: data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}
 function feed(url,items){
  const m=url.searchParams.get('market')
  if(!Object.hasOwn(markets,m))return new Response('Select a market',{status:400})
@@ -18,14 +19,16 @@ function feed(url,items){
 }
 export default {async fetch(request,env){
  const url=new URL(request.url),{pathname}=url
+ if(pathname.startsWith('/flags/')&&Object.hasOwn(assets,pathname))return new Response(assets[pathname],{headers:{'Content-Type':'image/svg+xml','Cache-Control':'public,max-age=604800','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'"}})
  if(pathname==='/admin'||pathname.startsWith('/admin/')){
  const path=['/admin','/admin/'].includes(pathname)?'/admin/index.html':pathname
  if(!Object.hasOwn(assets,path))return new Response(null,{status:404})
  const type=path.endsWith('.js')?'application/javascript':path.endsWith('.css')?'text/css':path.endsWith('.json')?'application/json':'text/html'
- return new Response(assets[path],{headers:{...headers,'Content-Type':type+';charset=utf-8','X-Robots-Tag':'noindex','Content-Security-Policy':"default-src 'self'; img-src https: data:; script-src 'self' 'unsafe-inline' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://accounts.google.com; connect-src 'self' https://accounts.google.com https://www.googleapis.com; frame-src https://accounts.google.com; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}})
+ return new Response(assets[path],{headers:{...headers,'Content-Type':type+';charset=utf-8','X-Robots-Tag':'noindex','Content-Security-Policy':"default-src 'self'; img-src 'self' https: data:; script-src 'self' 'unsafe-inline' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://accounts.google.com; connect-src 'self' https://accounts.google.com https://www.googleapis.com; frame-src https://accounts.google.com; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}})
  }
  try{
  const sql=neon(env.DATABASE_URL)
+ if(pathname==='/api/session')return await session(request,env,sql)
  if(pathname==='/api/catalog'||pathname==='/api/orders')return await handle(request,env,sql)
  if(['/api/quote','/api/checkout'].includes(pathname)){
  if(request.headers.get('origin')!==url.origin||!request.headers.get('content-type')?.startsWith('application/json'))return Response.json({},{status:403})
@@ -36,6 +39,8 @@ export default {async fetch(request,env){
  if(!['GET','HEAD'].includes(request.method))return new Response(null,{status:405})
  const [d]=await sql`SELECT items,config FROM icm_catalog WHERE id=1`
  if(isFeed)return feed(url,d.items)
+ const pref=(request.headers.get('cookie')||'').match(/(?:^|; *)icm_pref=(AE|SA|QA|OM|KW|BH)-(ar|en)(?:;|$)/)
+ if(pref){if(!url.searchParams.has('market'))url.searchParams.set('market',pref[1]);if(!url.searchParams.has('lang'))url.searchParams.set('lang',pref[2])}
  const result=storefront(url,d.items,shop,settings(d.config))
  return new Response(request.method==='HEAD'?null:result.body,{headers,status:result.status})
  }

@@ -1,10 +1,10 @@
+import {authorized} from './sessions.mjs'
 import {neon} from '@neondatabase/serverless'
 import {settings,orders} from './commerce.mjs'
 import {validate} from './shared.mjs'
 export async function handle(req,env,sql){
  const reply=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}})
- const enc=new TextEncoder(),expected=enc.encode('Bearer '+env.ADMIN_KEY),actual=enc.encode(req.headers.get('authorization')||'')
- if(!env.ADMIN_KEY||env.ADMIN_KEY.length<32||expected.length!==actual.length||!crypto.subtle.timingSafeEqual(expected,actual))return reply({},401)
+ if(!await authorized(req,env,sql))return reply({},401)
  if(new URL(req.url).pathname==='/api/orders')return orders(req,sql,'orders')
  if(req.method==='GET'){const [d]=await sql`SELECT rev,config,items AS rows FROM icm_catalog WHERE id=1`;return d?reply(d):reply({},503)}
  if(req.method!=='PUT')return reply({},405)

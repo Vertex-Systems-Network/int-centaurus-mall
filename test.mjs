@@ -8,6 +8,19 @@ const db=new PGlite()
 await db.exec(readFileSync('schema.sql','utf8'))
 const sql=async (parts,...params)=>(await db.query(parts.reduce((s,x,i)=>s+'$'+i+x),params)).rows
 let env={ADMIN_KEY:'X'.repeat(40)}
+const {session,authorized}=await import('./sessions.mjs')
+const request=(method,token='',origin='https://example.org')=>new Request('https://example.org/api/session',{method,headers:{Origin:origin,Cookie:token,...(method==='POST'?{Authorization:'Bearer '+env.ADMIN_KEY}:{})}})
+const start=await session(request('POST'),env,sql)
+const header=start.headers.get('Set-Cookie'), token=header.split(';')[0]
+for(const flag of ['Secure','HttpOnly','SameSite=Strict','Max-Age=604800'])assert.ok(header.includes(flag))
+assert.ok(await authorized(request('GET',token),env,sql))
+assert.equal(await authorized(request('PUT',token,'https://other.example'),env,sql),false)
+assert.equal((await session(request('DELETE',token),env,sql)).status,200)
+assert.equal(await authorized(request('GET',token),env,sql),false)
+const exp=(await session(request('POST'),env,sql)).headers.get('Set-Cookie').split(';')[0]
+await db.exec("update icm_sessions set expires_at=now()-interval '1 day'")
+assert.equal(await authorized(request('GET',exp),env,sql),false)
+console.log('Session refresh, expiry, origin and logout checks passed')
 const call=(method,body,auth=true)=>handle(new Request('https://example.org/api/catalog',{method,body:JSON.stringify(body),headers:auth?{Authorization:'Bearer '+env.ADMIN_KEY}:{}}),env,sql)
 assert.equal((await call('GET',undefined,false)).status,401)
 let a={rev:0,rows:[{title:'QA',arabic:'منزل',sku:'QA1',brand:'',variant:'',category:'Home',description:'',arDescription:'',status:'Draft',image:'',prices:{KW:{price:3.405,sale:null,stock:4}}}]}
