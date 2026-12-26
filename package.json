@@ -1,0 +1,22 @@
+{
+  "name": "admin",
+  "version": "1.0.0",
+  "description": "",
+  "main": "worker.mjs",
+  "scripts": {
+    "test": "node test.mjs",
+    "build": "esbuild live/main.mjs --bundle --minify --format=esm --loader:.html=text --outfile=dist/_worker.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "@neondatabase/serverless": "^1.2.2"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
+    "esbuild": "0.28.2",
+    "wrangler": "^4.177.0"
+  }
+}

@@ -1,0 +1,24 @@
+export const markets={AE:'AED',SA:'SAR',QA:'QAR',KW:'KWD',BH:'BHD',OM:'OMR'}
+export const digits=m=>['KW','BH','OM'].includes(m)?3:2
+export function validate(rows){
+ if(!Array.isArray(rows)||rows.length>2000)throw Error('Limit 2,000 SKUs per catalogue.')
+ const seen=new Set()
+ for(const r of rows){
+ if(!r||typeof r!=='object')throw Error('Invalid row')
+ for(let k of ['sku','title','arabic','category','brand','variant','description','arDescription','image','status']){
+ if(typeof r[k]!=='string'||r[k].length>(['description','arDescription'].includes(k)?5000:k==='image'?1500:180))throw Error('Check field '+k)}
+ if(!r.title.trim()||!r.category.trim()||!(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/).test(r.sku))throw Error('Enter a title, category and SKU using letters, numbers, dot, dash or underscore.')
+ let id=r.sku.toUpperCase()
+ if(seen.has(id))throw Error('Duplicate SKU · '+id)
+ seen.add(id)
+ if(!['Draft','Active','Archived'].includes(r.status))throw Error('Invalid status')
+ if(r.image && new URL(r.image).protocol!=='https:')throw Error('Use an HTTPS image URL.')
+ if(!r.prices||Object.keys(r.prices).some(m=>!(Object.hasOwn(markets,m))))throw Error('Invalid market')
+ if(r.status==='Active'&&(!r.image||!Object.keys(r.prices).length))throw Error('Active items need an image URL and at least one market.')
+ for(let [m,p] of Object.entries(r.prices)){
+ if(!p||!Number.isInteger(p.stock)||p.stock<0||p.stock>9999999)throw Error(id+' · '+m+' stock must be a non-negative whole number.')
+ for(let n of [p.price,p.sale].filter(x=>x!==null)){
+ if(!Number.isFinite(n)||n<=0||n>=1e9||Number(n.toFixed(digits(m)))!==n)throw Error(id+' · Check '+markets[m]+' price and decimals.')}
+ if(!p.price||p.sale!==null&&!(p.sale<p.price))throw Error(id+' · Sale price must be below the regular price.')
+ }}
+}
