@@ -4,7 +4,7 @@
   "description": "",
   "main": "worker.mjs",
   "scripts": {
-    "test": "node test.mjs",
+    "test": "node test.mjs && node test-store.mjs",
     "build": "esbuild live/main.mjs --bundle --minify --format=esm --loader:.html=text --outfile=dist/_worker.js"
   },
   "keywords": [],

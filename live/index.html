@@ -4,7 +4,7 @@
 @media(max-width:760px){.side{position:static;width:100%;padding:10px 4%}.logo{width:202px;margin:0 auto 10px}.side nav{display:flex;overflow:auto;gap:5px}.side button{font-size:13px;padding:9px;gap:6px}.label,.side .note,header .avatar{display:none}.side svg{width:16px}main{margin:0}.workspace{padding:20px 4%}header{padding:10px 4%;font-size:12px}header select{padding:6px;font-size:12px}h1{font-size:32px}.stats>div{padding:13px}.stats{gap:9px}.stats .bubble{display:none}.two{grid-template-columns:1fr}.pad{padding:16px}.toolbar>*{width:100%}.intro{gap:17px}.actions{padding:12px 4px}.actions button{font-size:13px}.stack{gap:12px}.market{gap:8px}.foot{padding:12px}.empty{padding:38px 12px}.empty .row{justify-content:center}.card,.stack{min-width:0}.market>*{min-width:0}}
 .split{margin-top:18px}.darkbox{background:linear-gradient(115deg,#103e2c,#215842);color:#fff}.darkbox button{color:var(--green)}.darkbox small,.darkbox p{color:#e6d6b9}.darkbox h1{margin:14px 0}.darkbox progress{display:block;width:100%;accent-color:#cfac68;margin:14px 0 20px;height:10px}.statline{display:flex;justify-content:space-between;width:100%;text-align:left;white-space:normal;padding:13px 0;border-bottom:1px solid var(--line);border-radius:0;overflow-wrap:anywhere}.choices{max-height:48vh;overflow:auto}.drive{padding:10px 13px;font-weight:600;border:1px solid var(--line);border-radius:8px;background:white;text-decoration:none;color:var(--green)}.unit h2{overflow-wrap:anywhere}.side{overflow:auto}.side nav{flex-shrink:0}.statline span{min-width:0}.unit button{white-space:normal;overflow-wrap:anywhere}.side button{flex:none}@media(max-width:760px){.side button{width:auto}.two.split{gap:14px}.side nav{flex-wrap:wrap}.side nav button{font-size:12px;padding:7px}.stats .spread{padding:12px}}
 </style></head><body>
-<aside class=side><div class=logo role=img aria-label="INT Centaurus Mall"></div><div class=label>Store management</div><nav id=nav></nav><div class=note id=note></div></aside>
+<aside class=side><div class=logo role=img aria-label="INT Centaurus Mall"></div><div class=label>Store management</div><nav id=nav></nav><a class="drive" style="margin:12px 0;text-align:center" href="/" target="_blank" rel=noopener>View store ↗</a><div class=note id=note></div></aside>
 <main><header class=spread><div class=row><strong>ICM Admin</strong><span class=muted id=mode></span></div><div class=row><select id=country aria-label="Market"></select><div class=avatar>IC</div></div></header>
 <div class=workspace id=app></div></main><div id=toast role=status></div>
 <script>
@@ -21,6 +21,8 @@ function validate(rows){
  let id=r.sku.toUpperCase()
  if(seen.has(id))throw Error('Duplicate SKU · '+id)
  seen.add(id)
+ for(const [k,n] of [['seoTitle',70],['seoDescription',180]])if(r[k]!==undefined&&(typeof r[k]!=='string'||r[k].length>n))throw Error('Invalid SEO field '+k)
+ if(r.featured!==undefined&&typeof r.featured!=='boolean')throw Error('Invalid featured setting')
  if(r.family!==undefined&&(typeof r.family!=='string'||!/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(r.family)))throw Error('Product group must use SKU format.')
  const links=r.gallery??[], tags=r.collections??[]
  if(!Array.isArray(links)||links.length>7||links.some(u=>typeof u!=='string'||u.length>1500||new URL(u).protocol!=='https:')||new Set([r.image,...links]).size!==1+links.length)throw Error('Enter up to seven unique additional HTTPS images.')
@@ -113,6 +115,7 @@ function media(){
  $('mediaFilter').oninput=draw;draw()
 }
 function enhance(r,i){
+ $('preview').insertAdjacentHTML('afterend','<div class=stack><h3>Storefront & search</h3><label class=row><input type=checkbox id=featured '+(r.featured?'checked':'')+'> Feature on homepage</label><p>Active products appear publicly in selected markets. Draft and archived products stay private.</p><label>SEO title · up to 70 characters<input id=seoTitle maxlength=70 value="'+esc(r.seoTitle)+'"></label><label>Meta description · up to 180 characters<textarea id=seoDescription maxlength=180>'+esc(r.seoDescription)+'</textarea></label></div>')
  let list=r.gallery||[]
  $('preview').insertAdjacentHTML('afterend','<div class=stack><div class=spread><h3>Image gallery</h3>'+drive+'</div><label>Additional image links · one per line<textarea id=extraImages placeholder="Up to 7 more HTTPS links">'+esc(list.join('\n'))+'</textarea></label><div id=galleryStrip class=row></div><label>Collections · comma separated<input id=tags value="'+esc(tags(r).join(', '))+'" list=tagChoices></label><datalist id=tagChoices>'+opts(allTags())+'</datalist><label>Product group · shared across variants<input id=family maxlength=64 value="'+esc(r.family||r.sku)+'" placeholder="Defaults to SKU" list=families></label><datalist id=families>'+opts(unique(rows.map(x=>x.family||x.sku)))+'</datalist><div id=siblings class=row></div></div>')
  let read=()=>$('extraImages').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean)
@@ -170,7 +173,7 @@ function edit(i,copy=false){
  if(!clean())return
  dirty=false
  let r=i<0?{status:'Draft',prices:{[market]:{stock:0}}}:structuredClone(rows[i])
- if(copy){i=-1;r.family=r.family||r.sku;r.variant='';r.sku='';r.status='Draft';Object.values(r.prices).forEach(p=>p.stock=0)}
+ if(copy){r.featured=false;r.seoTitle='';r.seoDescription='';i=-1;r.family=r.family||r.sku;r.variant='';r.sku='';r.status='Draft';Object.values(r.prices).forEach(p=>p.stock=0)}
  $('country').disabled=true
  const field=(k,t,a='')=>'<label>'+t+'<input name="'+k+'" value="'+esc(r[k])+'" '+a+'></label>'
  $('app').innerHTML=head(i<0?'New product':'Edit product','One SKU per variant. Use Add variant to add a size or colour.')+'<form class=stack id=editor><div class="card pad stack"><div class=spread><h2>Product details</h2><select aria-label="Status" name=status>'+opts(['Draft','Active','Archived'],r.status)+'</select></div><div class=two>'+field('title','Product name *','required')+field('arabic','Arabic name','dir=rtl')+field('sku','SKU *','required maxlength=64')+field('category','Category *','required list=categories')+field('brand','Brand')+field('variant','Variant · size / colour')+'<label>Description<textarea name=description>'+esc(r.description)+'</textarea></label><label>Arabic description<textarea name=arDescription dir=rtl>'+esc(r.arDescription)+'</textarea></label></div><datalist id=categories>'+opts([...new Set(rows.map(r=>r.category))])+'</datalist>'+field('image','Primary image · Google Drive file link or HTTPS URL','type=url id=image')+'<p>Use a product photo only. Drive permissions may prevent preview. Links are saved, files are not uploaded.</p><div id=preview></div></div><div class="card pad stack"><h2>Pricing & inventory</h2><p>Select markets to list this SKU. Unchecking a market removes its saved price and stock on save. Sale price is optional.</p>'+codes.map(m=>{let p=r.prices[m];return '<div class=market><label><span><input id="on'+m+'" type=checkbox '+(p?'checked':'')+' onchange="enableMarket(this)"> '+countries[m]+'</span><small>'+markets[m]+'</small></label>'+['price','sale','stock'].map((k,j)=>'<label>'+['Price','Sale price','Stock'][j]+'<input type=number id="'+k+m+'" '+(p?'':'disabled')+' '+(j===1?'':'required')+' min="0" step="'+(j===2?1:digits(m)===2?'0.01':'0.001')+'" value="'+(p?.[k]??(j===2?0:''))+'"></label>').join('')+'</div>'}).join('')+'</div><div class=actions><div id=err class=error></div><div class=spread><div>'+(i>=0?'<button type=button class="plain warn" onclick="removeRow('+i+')">Delete</button>':'')+'</div><div class=row><button type=button onclick="go(\'Products\')">Cancel</button><button class=primary>Save product</button></div></div></div></form>'
@@ -178,6 +181,7 @@ function edit(i,copy=false){
  $('image').onchange=()=>{$('preview').innerHTML=/^https:\/\//i.test($('image').value)?thumb($('image').value,true):''};$('image').onchange()
  $('editor').onsubmit=e=>{e.preventDefault();let form=new FormData(e.target),item={prices:{}}
  fields.forEach(k=>item[k]=form.get(k).trim());item.sku=item.sku.toUpperCase()
+ item.featured=$('featured').checked;item.seoTitle=$('seoTitle').value.trim();item.seoDescription=$('seoDescription').value.trim()
  item.gallery=$('extraImages').value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean)
  item.collections=unique($('tags').value.split(',').map(x=>x.trim()))
  item.family=$('family').value.trim().toUpperCase()||item.sku

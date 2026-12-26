@@ -11,3 +11,7 @@ Create one SKU per product variant. Quantities are independent per country. Arch
 ## Catalogue v2
 
 Each SKU can include a family code (default SKU), up to seven additional HTTPS gallery URLs and up to 30 collection names. Add variant copies product metadata and pricing, resets stock and status, and keeps the family. A collection is derived from SKU membership and cannot be empty. Stock edits stay staged across filters until Save stock. Dashboard counts exclude archived and draft stock. Backups remain version 1 with optional fields.
+
+## Storefront
+
+The public home route and /products/{SKU} select a market via market=AE, SA, KW, OM, BH or QA and language via lang=en or ar. Only Active SKUs with a matching price and primary image appear. Use Draft for private items. The Featured checkbox prioritizes an in-stock SKU on the home page. SEO title and description apply to English product pages. The server projects only public product fields. Stock is informational. The local bag does not reserve units or process orders. The admin is now at /admin only.
