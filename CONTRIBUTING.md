@@ -7,3 +7,7 @@ Use Node 24. Install with npm ci, run npm test, then npm run build. The Pages ad
 Initialize an empty Neon database using schema.sql. The API reads a single versioned JSONB catalogue. A stale save returns HTTP 409. Back up before replacing records. The local tests run against temporary PGlite. The HTML in live/index.html includes an inline validation copy for quick feedback. Keep it aligned with shared.mjs, which is authoritative on the server.
 
 Create one SKU per product variant. Quantities are independent per country. Archive discontinued variants. Active status does not publish a product. Import JSON backups via Backup, choosing Merge for new SKUs. Export CSV is intended for spreadsheet review. Drive URLs are references only.
+
+## Catalogue v2
+
+Each SKU can include a family code (default SKU), up to seven additional HTTPS gallery URLs and up to 30 collection names. Add variant copies product metadata and pricing, resets stock and status, and keeps the family. A collection is derived from SKU membership and cannot be empty. Stock edits stay staged across filters until Save stock. Dashboard counts exclude archived and draft stock. Backups remain version 1 with optional fields.

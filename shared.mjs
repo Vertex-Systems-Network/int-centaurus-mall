@@ -11,6 +11,10 @@ export function validate(rows){
  let id=r.sku.toUpperCase()
  if(seen.has(id))throw Error('Duplicate SKU · '+id)
  seen.add(id)
+ if(r.family!==undefined&&(typeof r.family!=='string'||!/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(r.family)))throw Error('Product group must use SKU format.')
+ const links=r.gallery??[], tags=r.collections??[]
+ if(!Array.isArray(links)||links.length>7||links.some(u=>typeof u!=='string'||u.length>1500||new URL(u).protocol!=='https:')||new Set([r.image,...links]).size!==1+links.length)throw Error('Enter up to seven unique additional HTTPS images.')
+ if(!Array.isArray(tags)||tags.length>30||tags.some(t=>typeof t!=='string'||!t.trim()||t.includes(',')||t.length>70)||new Set(tags.map(t=>t.toLowerCase())).size!==tags.length)throw Error('Use unique collection names, up to 70 characters each.')
  if(!['Draft','Active','Archived'].includes(r.status))throw Error('Invalid status')
  if(r.image && new URL(r.image).protocol!=='https:')throw Error('Use an HTTPS image URL.')
  if(!r.prices||Object.keys(r.prices).some(m=>!(Object.hasOwn(markets,m))))throw Error('Invalid market')
