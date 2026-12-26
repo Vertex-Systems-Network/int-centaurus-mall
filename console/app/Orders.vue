@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiSelect from "./UiSelect.vue"
 import {stages} from '../../commerce.mjs'
 import {markets} from '../../shared.mjs'
 const props=defineProps<{page:string,ar:boolean,api:Function,money:Function,l:Function,initial:any}>()
@@ -63,9 +64,9 @@ onMounted(()=>props.initial?focus(props.initial):search())
 <button v-if="email" @click="historyFor('')" :disabled="loading">← {{l('Customers')}} · {{email}}</button>
 <form class="filters" @submit.prevent="search()">
 <input type="search" maxlength="300" v-model="q" :placeholder="tr('Search full history','بحث في كل السجلات')">
-<select v-model="market" :aria-label="l('Market')"><option value="">{{tr('All markets','كل الأسواق')}}</option><option v-for="(code,m) in markets" :value="m">{{code}}</option></select>
-<select v-if="customers" v-model="segment" :aria-label="l('Customers')"><option value="">{{tr('All customers','كل العملاء')}}</option><option value="first">{{tr('One order','طلب واحد')}}</option><option value="repeat">{{tr('Repeat buyers','عملاء متكررون')}}</option></select>
-<select v-if="!customers"  v-model="status" :aria-label="l('Status')"><option value="">{{l('All statuses')}}</option><option v-for="s in Object.keys(stages)" :value="s">{{l(s)}}</option></select>
+<UiSelect v-model="market" :aria-label="l('Market')" :items="[{value:'',label:tr('All markets','كل الأسواق')},...Object.keys(markets).map(value=>({value,label:markets[value]}))]"/>
+<UiSelect v-if="customers" v-model="segment" :aria-label="l('Customers')" :items="[{value:'',label:tr('All customers','كل العملاء')},{value:'first',label:tr('One order','طلب واحد')},{value:'repeat',label:tr('Repeat buyers','عملاء متكررون')}]"/>
+<UiSelect v-if="!customers"  v-model="status" :aria-label="l('Status')" :items="[{value:'',label:l('All statuses')},...Object.keys(stages).map(value=>({value,label:l(value)}))]"/>
 <button class="primary" :aria-busy="loading" :disabled="loading">{{tr('Search','بحث')}}</button>
 </form>
 <div v-if="loading" class="bones"><i v-for="n in 5" class="sk-field"/></div>

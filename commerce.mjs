@@ -29,6 +29,13 @@ export function settings(a={}){
  if(!Array.isArray(out.activeMarkets)||out.activeMarkets.length>6||new Set(out.activeMarkets).size!==out.activeMarkets.length||out.activeMarkets.some(m=>typeof m!=='string'||!Object.hasOwn(markets,m))||!out.activeMarkets.includes(out.defaultMarket))throw Error('Keep at least one active currency and choose an active default.')
  out.media=a.media??[]
  if(!Array.isArray(out.media)||out.media.length>500||out.media.some(u=>typeof u!=='string'||u.length>1500||!/^https:\/\//i.test(u)||new URL(u).protocol!=='https:'))throw Error('Use up to 500 HTTPS media links.')
+ out.mediaMeta={}
+ for(const u of out.media){
+ const v=a.mediaMeta?.[u]
+ if(!v)continue
+ if(typeof v.name!=='string'||!v.name.trim()||v.name.length>120||v.bytes!=null&&(!Number.isInteger(v.bytes)||v.bytes<0||v.bytes>5000000))throw Error('Invalid media details')
+ out.mediaMeta[u]={name:v.name.trim(),bytes:v.bytes??null}
+ }
  out.shipping={}
  for(const [k,x] of Object.entries(a.shipping||{})){
  if(!Object.hasOwn(markets,k)||!Number.isFinite(x)||x<0||x>99999||+x.toFixed(digits(k))!==x)throw Error('Check shipping fee for '+k)

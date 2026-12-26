@@ -1,4 +1,6 @@
 <script setup lang="ts">
+import UiSuggest from "./UiSuggest.vue"
+import UiSelect from "./UiSelect.vue"
 import ImageField from "./ImageField.vue"
 import {ArrowDown,ArrowUp,Copy,Eye,EyeOff,GripVertical,Monitor,Plus,Smartphone,Trash2,Undo2,Redo2,RotateCcw,Check,PanelsTopLeft} from '@lucide/vue'
 import {design,defaults,section,sectionTypes,shelfSources} from '../../design.mjs'
@@ -10,6 +12,7 @@ const emit=defineEmits(['commit','changed'])
 const tr=(en:string,ar:string)=>props.ar?ar:en
 const clone=(v:any)=>JSON.parse(JSON.stringify(v))
 const theme=ref<any>(design(props.config.themeDraft??props.config.theme))
+const destinations=computed(()=>['/','/#catalogue',...theme.value.pages.filter((p:any)=>p.slug).map((p:any)=>'/pages/'+p.slug),...props.rows.map(r=>'/products/'+r.sku)])
 const lang=ref(props.ar?1:0),tab=ref('Sections'),panel=ref(''),device=ref('Desktop'),kind=ref('Banner'),view=ref('/'),previewMarket=ref(props.market),frame=ref(''),error=ref(''),issue=ref(''),drag=ref(-1),title=ref(''),canvas=ref<HTMLElement>(),canvasWidth=ref(650)
 const start=JSON.stringify(theme.value),history=ref([start]),cursor=ref(0)
 const dirty=computed(()=>JSON.stringify(theme.value)!==start)
@@ -81,7 +84,7 @@ function act(action:string){
 <div class="tabs"><button v-for="n in tabs" :class="{chosen:tab===n}" @click="select(n)">{{translate(n)}}</button></div>
 <div class="row"><button v-for="(l,i) in ['EN','AR']" :class="{primary:lang===i}" @click="lang=i">{{l}}</button><p>{{tr('Editing language','لغة التحرير')}}</p></div>
 <template v-if="tab==='Sections'">
-<div class="row"><select v-model="kind" aria-label="Section type"><option v-for="k in sectionTypes" :value="k" :disabled="k==='Catalogue'&&theme.sections.some(s=>s.type===k)">{{translate(k)}}</option></select><button @click="add()" :disabled="kind==='Catalogue'&&theme.sections.some(s=>s.type===kind)"><Plus/>{{tr('Add','إضافة')}}</button></div>
+<div class="row"><UiSelect v-model="kind" aria-label="Section type" :items="sectionTypes.map(value=>({value,label:translate(value),disabled:value==='Catalogue'&&theme.sections.some(s=>s.type===value)}))"/><button @click="add()" :disabled="kind==='Catalogue'&&theme.sections.some(s=>s.type===kind)"><Plus/>{{tr('Add','إضافة')}}</button></div>
 <p>{{tr('Drag or use arrows to reorder. Product sections use your live catalogue.','اسحب أو استخدم الأسهم لترتيب الأقسام.')}}</p>
 <div v-for="(s,i) in theme.sections" :key="i" class="entity" @dragover.prevent @drop.prevent="move(theme.sections,drag,i)">
 <div class="entityRow" :class="{muted:!s.visible}">
@@ -94,10 +97,10 @@ function act(action:string){
 <label>{{tr('Heading','العنوان')}}<input :dir="lang?'rtl':'ltr'" v-model="s.title[lang]" maxlength="200" :placeholder="s.type==='Hero'?'Store headline':''"></label>
 <label>{{tr('Body','النص')}}<textarea :dir="lang?'rtl':'ltr'" v-model="s.copy[lang]" maxlength="4000"></textarea></label>
 <template v-if="['Hero','Text','Banner'].includes(s.type)"><ImageField v-model="s.image" :label="tr('Image','صورة')"/><label class="check"><input type="checkbox" v-model="s.reverse">{{tr('Image first','الصورة أولاً')}}</label></template>
-<template v-if="!['Catalogue','Markets'].includes(s.type)"><label>{{tr('Button label','نص الزر')}}<input v-model="s.button[lang]"></label><label>{{tr('Destination','الوجهة')}}<input v-model.trim="s.href" list="destinations" placeholder="/#catalogue"></label></template>
+<template v-if="!['Catalogue','Markets'].includes(s.type)"><label>{{tr('Button label','نص الزر')}}<input v-model="s.button[lang]"></label><label>{{tr('Destination','الوجهة')}}<UiSuggest v-model="s.href" :items="destinations" placeholder="/#catalogue"/></label></template>
 <template v-if="s.type==='Product shelf'">
-<label>Source<select v-model="s.source" @change="s.filter=''"><option v-for="src in shelfSources">{{src}}</option></select></label>
-<label v-if="s.source==='Collection'||s.source==='Category'">{{s.source}}<select v-model="s.filter"><option v-for="o in s.source==='Category'?categories:options">{{o}}</option></select></label>
+<label>Source<UiSelect v-model="s.source" @change="s.filter=''" :items="shelfSources"/></label>
+<label v-if="s.source==='Collection'||s.source==='Category'">{{s.source}}<UiSelect v-model="s.filter" :items="s.source==='Category'?categories:options"/></label>
 <label v-if="s.source==='Manual'">SKUs · comma separated<input v-model="s.filter"></label>
 <label>Maximum products<input type="number" v-model.number="s.limit" min="1" max="48"></label></template>
 <p>{{tr('Markets · leave unchecked for all','الأسواق · اتركها فارغة للجميع')}}</p><div class="row"><label v-for="(currency,m) in markets" class="check"><input type="checkbox" :value="m" v-model="s.markets">{{currency}}</label></div>
@@ -106,12 +109,12 @@ function act(action:string){
 </template>
 <template v-if="tab==='Layout'">
 <label v-for="k in ['background','ink','tint','heroColor']" class="color">{{k}}<input type="color" v-model="theme[k]"></label>
-<label>Heading font<select v-model="theme.font"><option>Serif</option><option>Sans</option></select></label>
+<label>Heading font<UiSelect v-model="theme.font" :items="['Serif','Sans']"/></label>
 <label>Card radius · {{theme.radius}} px<input type="range" v-model.number="theme.radius" min="0" max="36"></label>
 <label>Desktop columns · {{theme.columns}}<input type="range" v-model.number="theme.columns" min="2" max="5"></label>
 <label>Mobile columns · {{theme.mobile}}<input type="range" v-model.number="theme.mobile" min="1" max="2"></label>
-<label>Image format<select v-model="theme.ratio"><option>Square</option><option>Portrait</option><option>Landscape</option></select></label>
-<label>Default sort<select v-model="theme.sort"><option>Featured</option><option>Lowest price</option><option>Highest price</option></select></label>
+<label>Image format<UiSelect v-model="theme.ratio" :items="['Square','Portrait','Landscape']"/></label>
+<label>Default sort<UiSelect v-model="theme.sort" :items="['Featured','Lowest price','Highest price']"/></label>
 <label v-for="(title,key) in features" class="check"><input type="checkbox" v-model="theme.features[key]">{{title}}</label>
 <label>Low stock threshold<input type="number" min="0" max="9999" v-model.number="theme.low"></label>
 </template>
@@ -119,19 +122,19 @@ function act(action:string){
 <label v-if="tab==='Navigation'" class="check"><input type="checkbox" v-model="theme.menuEnabled">Show header links</label>
 <button @click="add"><Plus/>{{tab==='Pages'?tr('New page','صفحة جديدة'):tr('New link','رابط جديد')}}</button>
 <div v-for="(item,i) in list" class="entity"><div class="entityRow"><button class="grow" @click="toggle('m'+i)"><span>{{item.title[lang]||item.title[0]||'Untitled'}}</span></button><button @click="move(list,i,i-1)" :disabled="!i"><ArrowUp/></button><button @click="move(list,i,i+1)" :disabled="i===list.length-1"><ArrowDown/></button><button @click="item.visible=!item.visible"><component :is="item.visible?Eye:EyeOff"/></button></div>
-<div v-if="panel==='m'+i" class="inside"><label>Title<input v-model="item.title[lang]" maxlength="200"></label><label>Show in<select v-model="item.area"><option>Header</option><option>Footer</option><option v-if="tab==='Pages'">Unlisted</option></select></label>
-<label v-if="tab==='Navigation'">Link<input list="destinations" v-model.trim="item.href" placeholder="/#catalogue"></label>
+<div v-if="panel==='m'+i" class="inside"><label>Title<input v-model="item.title[lang]" maxlength="200"></label><label>Show in<UiSelect v-model="item.area" :items="tab==='Pages'?['Header','Footer','Unlisted']:['Header','Footer']"/></label>
+<label v-if="tab==='Navigation'">Link<UiSuggest v-model="item.href" :items="destinations" placeholder="/#catalogue"/></label>
 <template v-else><label>Page address · /pages/<input v-model.trim="item.slug" placeholder="about-us" @change="item.slug=item.slug.toLowerCase()"></label><label>Content<textarea v-model="item.copy[lang]" maxlength="12000"/></label><ImageField v-model="item.image" label="Image"/><button v-if="item.slug&&item.visible" @click="view='/pages/'+item.slug">Preview page</button></template><button class="danger" @click="list.splice(i,1);panel=''">Remove</button></div></div></template>
 <template v-if="groups[tab]">
 <template v-if="tab==='Product'"><h2>Product layout</h2><div class="entityRow" v-for="(k,i) in theme.blocks"><span class="grow">{{k}}</span><button :disabled="!i" @click="move(theme.blocks,i,i-1)"><ArrowUp/></button><button :disabled="i===theme.blocks.length-1" @click="move(theme.blocks,i,i+1)"><ArrowDown/></button></div></template>
 <ImageField v-if="tab==='Text'" v-model="theme.emptyImage" label="Pre-launch image"/>
 <label v-for="k in groups[tab]">{{labels[k]||k}}<textarea rows="2" :dir="lang?'rtl':'ltr'" maxlength="700" v-model="theme.labels[k][lang]"/></label>
 </template>
-<datalist id="destinations"><option value="/"/><option value="/#catalogue"/><option v-for="p in theme.pages" :value="'/pages/'+p.slug"/><option v-for="r in rows" :value="'/products/'+r.sku"/></datalist>
+
 </div>
 <div class="previewPane">
-<div class="previewBar"><select aria-label="Preview screen" v-model="view"><option value="/">Home</option><option value="/launch">Pre-launch</option><option value="/bag">Bag</option><option v-for="p in theme.pages.filter(p=>p.visible&&p.slug)" :value="'/pages/'+p.slug">{{p.title[lang]||p.slug}}</option><option v-for="r in active" :value="'/products/'+r.sku">{{r.sku}} · {{r.title}}</option></select>
-<select v-model="previewMarket" aria-label="Preview market"><option v-for="m in config.activeMarkets" :value="m">{{markets[m]}}</option></select>
+<div class="previewBar"><UiSelect aria-label="Preview screen" v-model="view" :items="[{value:'/',label:'Home'},{value:'/launch',label:'Pre-launch'},{value:'/bag',label:'Bag'},...theme.pages.filter(p=>p.visible&&p.slug).map(p=>({value:'/pages/'+p.slug,label:p.title[lang]||p.slug})),...active.map(r=>({value:'/products/'+r.sku,label:r.sku+' · '+r.title}))]"/>
+<UiSelect v-model="previewMarket" aria-label="Preview market" :items="config.activeMarkets.map(value=>({value,label:markets[value]}))"/>
 <button aria-label="Desktop" @click="device='Desktop'" :class="{primary:device==='Desktop'}"><Monitor/></button><button aria-label="Mobile" @click="device='Mobile'" :class="{primary:device==='Mobile'}"><Smartphone/></button></div>
 <p v-if="issue" class="error">{{issue}}</p>
 <div class="screen" ref="canvas"><div class="stage" :style="{width:rowWidth*scale+'px'}"><iframe sandbox="allow-scripts" title="Store preview" :srcdoc="frame" :style="{width,transform:'scale('+scale+')',height:Math.ceil(635/scale)+'px'}"></iframe></div></div>

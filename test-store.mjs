@@ -56,3 +56,8 @@ assert.equal(convert(100,'AE','KW',fx),10.333)
 assert.equal(convert(100,'AE','SA',fx),133.33)
 assert.throws(()=>rateTable({}))
 console.log('Demo, active currencies and exchange rounding passed')
+const link='https://example.org/test.webp'
+const files=settings({media:[link],mediaMeta:{[link]:{name:'Product',bytes:200}}})
+assert.deepEqual(settings(files).mediaMeta,files.mediaMeta)
+assert.throws(()=>settings({media:[link],mediaMeta:{[link]:{name:'',bytes:12}}}))
+assert.deepEqual(settings({...files,media:[]}).mediaMeta,{})

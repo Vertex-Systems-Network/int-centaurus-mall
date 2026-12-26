@@ -7,8 +7,8 @@ defineProps<{ar:boolean,origin:string}>()
 <ol v-if="!ar"><li>Open <a href="https://console.cloud.google.com/apis/library/drive.googleapis.com" target="_blank" rel="noreferrer">Google Cloud</a>, select a project and enable Google Drive API.</li>
 <li>In Google Auth Platform set up Branding and Audience. For testing, add your Google account as a test user. Under Data Access add the drive.file scope.</li>
 <li>Clients → Create client → Web application. Add <code>{{origin}}</code> to Authorized JavaScript origins. Use only the origin, without /admin. Add any custom domain separately.</li>
-<li>Paste the client ID below and save changes. Never paste the client secret. Connect Google Drive, select your account and allow access.</li>
-<li>Media → Browse &amp; upload → Upload image. Confirm link sharing, wait for the preview and select Use image. Product images also require Save product. The picker lists saved links, not your entire Drive.</li>
+<li>Paste the client ID in Settings → Channels and save changes. Never paste the client secret. Connect Google Drive, select your account and allow access.</li>
+<li>Media → Choose files or drop images. Confirm link sharing, wait for the preview and select Use image in the product picker. Product images also require Save product. The picker lists saved links, not your entire Drive.</li>
 <li>If blocked, check the exact origin, test account, popup permissions and Drive sharing policy. Reconnect after a token expires. Removing a link here does not delete the file or revoke its Drive permissions.</li></ol>
 <ol v-else><li>فعّل Google Drive API في مشروع Google Cloud. اضبط Branding و Audience وأضف حساب الاختبار ونطاق drive.file.</li><li>أنشئ عميل Web application وأضف <code>{{origin}}</code> ضمن Authorized JavaScript origins بدون مسار.</li><li>احفظ معرّف العميل فقط دون السر ثم اربط الحساب. اسمح بالنوافذ المنبثقة.</li><li>من الوسائط ارفع الصورة ووافق على المشاركة بالرابط ثم اختر الصورة واحفظ. لإلغاء المشاركة استخدم Drive.</li></ol></details>
 <details><summary>ExchangeRate-API · {{ar?'العملات':'Currency'}}</summary>

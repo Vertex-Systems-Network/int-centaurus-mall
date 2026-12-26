@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import UiSelect from "./UiSelect.vue"
 import {markets} from '../../shared.mjs'
 import {currencies} from '../../locale.mjs'
 import {convert} from '../../exchange.mjs'
@@ -47,9 +48,9 @@ function apply(m:string){
 <template v-if="!product">
 <p>{{tr('Controls market menus, checkout and feeds. Turning a market off keeps its stock, shipping settings and prices. Save changes to publish.','يتحكم في القوائم والدفع والخلاصات. يتم الاحتفاظ بالأسعار والمخزون عند التعطيل. احفظ للتطبيق.')}}</p>
 <div class="fxGrid"><label class="check" v-for="(c,m) in markets"><input type="checkbox" :disabled="active.length===1&&active.includes(m)" :checked="active.includes(m)" @change="toggle(m)"><img width="24" :src="'/flags/'+m.toLowerCase()+'.svg'" alt="">{{currencies[m][ar?1:0]}} · {{c}}</label></div>
-<label>{{tr('Default currency','العملة الافتراضية')}}<select v-model="cfg.defaultMarket"><option v-for="m in active" :value="m">{{markets[m]}}</option></select></label>
+<label>{{tr('Default currency','العملة الافتراضية')}}<UiSelect v-model="cfg.defaultMarket" :items="active.map(value=>({value,label:markets[value]}))"/></label>
 <h2>{{tr('Exchange calculator','حاسبة الصرف')}}</h2></template>
-<div class="fxGrid"><label>{{tr('From','من')}}<select v-model="base"><option v-for="m in active" :value="m">{{markets[m]}}</option></select></label>
+<div class="fxGrid"><label>{{tr('From','من')}}<UiSelect v-model="base" :items="active.map(value=>({value,label:markets[value]}))"/></label>
 <label v-if="!product">{{tr('Amount','المبلغ')}}<input type="number" min="0" v-model.number="amount"></label><strong v-else>{{markets[base]}} {{value||'—'}}</strong></div>
 <p v-if="product">{{tr('Apply a rate to one market, then save the product. Existing sale prices and stock stay unchanged. New markets start at zero stock.','طبّق السعر ثم احفظ المنتج. لا تتغير أسعار التخفيض أو المخزون.')}}</p>
 <div v-if="loading" class="bones"><i class="sk-field"/></div>
