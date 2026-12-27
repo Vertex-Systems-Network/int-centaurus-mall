@@ -1,3 +1,4 @@
+import {Facet,Listing} from './CatalogTools'
 import {Team,Campaigns} from './Operations'
 import {Megaphone,Shield} from 'lucide-react'
 import {LayoutDashboard,Package,Layers,Boxes,Image,Globe,ShoppingBag,TicketPercent,Users,Settings,Workflow,LogOut,Search,Plus,Menu,ExternalLink,ChevronRight,Download,Upload,Check,Trash2,RefreshCw,Store,ArrowLeft,Copy,PanelLeft} from 'lucide-react'
@@ -164,7 +165,7 @@ const filtered=computed(()=>{
  const price=(r:any)=>r.prices[market.value]
  const result=rows.value.filter(r=>{
  const n=price(r)?.stock
- return (!filter.value||filter.value===r.status)&&lower([r.title,r.sku,r.arabic,r.brand,r.category,r.variant,...r.collections||[]].join(' ')).includes(lower(query.value))&&(page.value!=='Inventory'||price(r))&&(level.value==='All'||(level.value==='Sold out'?n===0:level.value==='In stock'?n>0:n<=(config.value.theme?.low??5)))
+ return (!filter.value||filter.value===r.status)&&lower([r.title,r.sku,r.arabic,r.brand,r.category,r.variant,...r.collections||[],...r.tags||[]].join(' ')).includes(lower(query.value))&&(page.value!=='Inventory'||price(r))&&(level.value==='All'||(level.value==='Sold out'?n===0:level.value==='In stock'?n>0:n<=(config.value.theme?.low??5)))
  })
  if(sort.value==='Default')return result
  if(sort.value==='Title')return result.sort((a,b)=>a.title.localeCompare(b.title))
@@ -200,7 +201,7 @@ function edit(r?:any,duplicate=false){
  open('Products');idx.value=r&&!duplicate?rows.value.indexOf(r):-1
  let a=r?copy(r):{title:'',sku:'',category:'',status:'Draft',image:'',brand:'',variant:'',arabic:'',description:'',arDescription:'',prices:{[market.value]:{price:'',sale:null,stock:0}}}
  a.family=a.family||a.sku
- if(duplicate){Object.assign(a,{sku:'',variant:'',status:'Draft',featured:false,seoTitle:'',seoDescription:''});Object.values(a.prices).forEach((x:any)=>x.stock=0)}
+ if(duplicate){Object.assign(a,{sku:'',variant:'',status:'Draft',featured:false,seoTitle:'',seoDescription:'',arSeoTitle:'',arSeoDescription:''});Object.values(a.prices).forEach((x:any)=>x.stock=0)}
  draft.value=a;images.value=(a.gallery||[]).join('\n');tags.value=(a.collections||[]).join(', ');initial=JSON.stringify([a,images.value,tags.value])
 }
 const pics=computed(()=>images.value.split('\n').map(u=>u.trim()).filter(Boolean))
@@ -379,12 +380,37 @@ function removeMedia(u:string){
  if(used.value.includes(u)||!confirm(isAr.value?'إزالة من المكتبة فقط؟ يبقى الملف في درايف.':'Remove this link from the library? The Drive file and sharing permissions will stay unchanged.'))return
  task(async()=>{await saveLibrary((cfg:any)=>{cfg.media=cfg.media.filter((v:string)=>v!==u);delete cfg.mediaMeta[u]})})
 }
-function renameMedia(u:string,name:string){
+function replaceMedia(u:string,v:string){
+ if(u===v||!library.value.includes(v)||!confirm(isAr.value?'استبدال الصورة في جميع المنتجات والتصاميم؟':'Replace this image in all products and designs? Both files will stay in the library.'))return
+ const c=copy(config.value), swap=x=>x===u?v:x
+ c.media=uniq([...c.media,u,v])
+ c.logo=swap(c.logo);c.mark=swap(c.mark)
+ for(const t of [c.theme,c.previousTheme,c.themeDraft])if(t){
+ t.emptyImage=swap(t.emptyImage)
+ for(const row of [...t.sections,...t.pages])if(row.image===u)row.image=v
+ }
+ write(rows.value.map(r=>({...r,image:swap(r.image),gallery:uniq((r.gallery||[]).map(swap)).filter(x=>x!==swap(r.image))})),'Media',c,isAr.value?'تم الاستبدال':'Image references updated')
+}
+function renameMedia(u:string,name:string,alt:string,arAlt:string,caption:string){
  task(async()=>{await saveLibrary((cfg:any)=>{
- cfg.media=uniq([...cfg.media,u]);cfg.mediaMeta[u]={...cfg.mediaMeta[u],name}
+ cfg.media=uniq([...cfg.media,u]);cfg.mediaMeta[u]={...cfg.mediaMeta[u],name,alt,arAlt,caption}
  });flash(isAr.value?'تم الحفظ':'Library updated')})
 }
 async function uploadOne(q:any){
+ if(q.optimize&&!q.id){
+ q.state='Optimizing…'
+ const image=await createImageBitmap(q.file)
+ try{
+ const ratio=Math.min(1,1600/Math.max(image.width,image.height))
+ const canvas=document.createElement('canvas')
+ canvas.width=Math.max(1,Math.round(image.width*ratio));canvas.height=Math.max(1,Math.round(image.height*ratio))
+ canvas.getContext('2d')!.drawImage(image,0,0,canvas.width,canvas.height)
+ const result=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,'image/webp',0.84))
+ if(!result||result.type!=='image/webp'||result.size>5000000)throw Error('WebP conversion failed. Try original format.')
+ if(ratio<1||result.size<q.file.size)q.file=new File([result],q.file.name.replace(/\.[^.]+$/,'').slice(0,115)+'.webp',{type:result.type})
+ q.optimize=false
+ }finally{image.close()}
+ }
  const f=q.file
  const headers={Authorization:'Bearer '+drive.value}
  if(!q.id){
@@ -424,14 +450,14 @@ function processQueue(batch:any[]){
  }
  })
 }
-function sendImages(files:File[]){
+function sendImages(files:File[],optimize=false){
  if(queue.value.some(q=>q.retry)&&!confirm(isAr.value?'تجاهل محاولات الرفع السابقة؟':'Replace the current retry list? Existing Drive files will remain.'))return
  if(demo.value||busy.value)return
  if(!drive.value)return warn(isAr.value?'اربط درايف أولاً':'Connect Drive first, then drop your images.')
  if(files.length>20||files.length+config.value.media.length>500)return warn('Limit 20 files per upload and 500 library items.')
  queue.value=files.map(file=>{
  const valid=['image/jpeg','image/png','image/webp'].includes(file.type)&&file.size>0&&file.size<=5000000
- return {file,state:valid?'Waiting':'Invalid format or size',done:!valid}
+ return {file,optimize,state:valid?'Waiting':'Invalid format or size',done:!valid}
  })
  const valid=queue.value.filter(q=>!q.done)
  if(!valid.length)return
@@ -477,9 +503,7 @@ return function draw() {
           picker.value = el;
         }} {...mediaProps.value} onConnect={($event: any) => {
           driveConnect($event);
-        }} onUpload={($event: any) => {
-          sendImages($event);
-        }} onClear={($event: any) => {
+        }} onUpload={sendImages} onClear={($event: any) => {
           error.value = '';
         }} onRetry={($event: any) => {
           processQueue([$event]);
@@ -563,11 +587,7 @@ return function draw() {
                     options.value.pop();
                   }}>− {isAr.value ? 'خيار' : 'Option'}</button> : null}</div><p>{matrix.value?.slice(0, 6).join(' · ')}{(matrix.value?.length || 0) > 6 ? ' …' : ''}</p><button type="button" disabled={!matrix.value?.length || busy.value} onClick={($event: any) => {
                   createVariants($event);
-                }}>{isAr.value ? 'إنشاء مسودات' : 'Create drafts'} · {matrix.value?.length ?? '100+'}</button></section> : null}<section className={classes("box")}><h2>{L('Search engine listing')}</h2><label>{L('Page title')}<input maxLength="70" value={draft.value.seoTitle ?? ""} onChange={($event: any) => {
-                    draft.value.seoTitle = $event.target.value;
-                  }} /></label><label>{L('Meta description')}<textarea maxLength="180" value={draft.value.seoDescription ?? ""} onChange={($event: any) => {
-                    draft.value.seoDescription = $event.target.value;
-                  }} /></label></section></div><div className={classes("stack")}><section className={classes("box")}><h2>{L('Publishing')}</h2><label>{L('Status')}<UiSelect value={draft.value.status ?? ""} items={['Draft', 'Active', 'Archived'].map(value => ({
+                }}>{isAr.value ? 'إنشاء مسودات' : 'Create drafts'} · {matrix.value?.length ?? '100+'}</button></section> : null}<section className={classes("box")}><h2>{L('Search engine listing')}</h2><Listing p={draft.value} cfg={config.value} ar={isAr.value} market={market.value} rows={rows.value}/></section></div><div className={classes("stack")}><section className={classes("box")}><h2>{L('Publishing')}</h2><label>{L('Status')}<UiSelect value={draft.value.status ?? ""} items={['Draft', 'Active', 'Archived'].map(value => ({
                     value,
                     label: L(value)
                   }))} onValueChange={($event: any) => {
@@ -578,13 +598,11 @@ return function draw() {
                     draft.value.sku = $event.target.value;
                   }} onBlur={($event: any) => {
                     draft.value.sku = draft.value.sku.trim();
-                  }} /></label><label>{L('Category')}<UiSuggest required value={draft.value.category ?? ""} items={uniq(rows.value.map(r => r.category))} onValueChange={($event: any) => {
-                    draft.value.category = $event;
-                  }} /></label><label>{L('Brand')}<input value={draft.value.brand ?? ""} onChange={($event: any) => {
-                    draft.value.brand = $event.target.value;
-                  }} /></label><label>{L('Collections · comma separated')}<UiSuggest value={tags.value ?? ""} tags items={collections.value} onValueChange={($event: any) => {
-                    tags.value = $event;
-                  }} /></label><label>{L('Variant group')}<input value={draft.value.family ?? ""} placeholder={L('Defaults to SKU')} onChange={($event: any) => {
+                  }} /></label>{['category','brand','collections','tags'].map(k=>{
+ const one=k==='category'||k==='brand'
+ const current=one?[draft.value[k]].filter(Boolean):k==='collections'?tags.value.split(',').map(x=>x.trim()).filter(Boolean):draft.value.tags||[]
+ return <Facet key={k} ar={isAr.value} label={k==='tags'?(isAr.value?'الوسوم':'Tags'):L(k[0].toUpperCase()+k.slice(1))} single={one} items={uniq([...rows.value.flatMap(r=>r[k]||[]),...current])} values={current} change={list=>{if(k==='collections')tags.value=list.join(', ');else draft.value[k]=one?list[0]||'':list}}/>
+ })}<label>{L('Variant group')}<input value={draft.value.family ?? ""} placeholder={L('Defaults to SKU')} onChange={($event: any) => {
                     draft.value.family = $event.target.value;
                   }} /></label><label>{L('Variant')}<input value={draft.value.variant ?? ""} placeholder={L('Black / Large')} onChange={($event: any) => {
                     draft.value.variant = $event.target.value;
@@ -711,17 +729,13 @@ return function draw() {
             mediaPage.value = el;
           }} inline {...mediaProps.value} onConnect={($event: any) => {
             driveConnect($event);
-          }} onUpload={($event: any) => {
-            sendImages($event);
-          }} onClear={($event: any) => {
+          }} onUpload={sendImages} onClear={($event: any) => {
             error.value = '';
           }} onRetry={($event: any) => {
             processQueue([$event]);
           }} onRemove={($event: any) => {
             removeMedia($event);
-          }} onRename={($event: any) => {
-            renameMedia($event);
-          }} /> : page.value === 'Markets' ? <React.Fragment><Exchange cfg={config.value} api={api} ar={isAr.value} /><section className={classes("box")}><h2>{L('Cash on delivery')}</h2><p>{L('Enable only where you can deliver. Set your fee per order. A zero fee means free delivery. Save contact and policy links in Settings first.')}</p>{each(config.value.activeMarkets, m => <div className={classes("bar")}><label className={classes("check")}><input type="checkbox" checked={Object.hasOwn(config.value.shipping, m)} onChange={($event: any) => {
+          }} onRename={renameMedia} onReplace={replaceMedia} /> : page.value === 'Markets' ? <React.Fragment><Exchange cfg={config.value} api={api} ar={isAr.value} /><section className={classes("box")}><h2>{L('Cash on delivery')}</h2><p>{L('Enable only where you can deliver. Set your fee per order. A zero fee means free delivery. Save contact and policy links in Settings first.')}</p>{each(config.value.activeMarkets, m => <div className={classes("bar")}><label className={classes("check")}><input type="checkbox" checked={Object.hasOwn(config.value.shipping, m)} onChange={($event: any) => {
                     Object.hasOwn(config.value.shipping, m) ? delete config.value.shipping[m] : config.value.shipping[m] = 0;
                   }} />{L(countries[m])}</label>{Object.hasOwn(config.value.shipping, m) ? <label>{isAr.value ? 'التوصيل' : 'Delivery'} · {markets[m]}<input type="number" min="0" step="any" value={config.value.shipping[m] ?? ""} onChange={($event: any) => {
                     config.value.shipping[m] = $event.target.value === "" ? "" : Number($event.target.value);

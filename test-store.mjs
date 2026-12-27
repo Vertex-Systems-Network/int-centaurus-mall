@@ -79,3 +79,12 @@ assert.equal(autoQuote('').discount,20)
 assert.equal(autoQuote('manual').discount,6)
 assert.equal(autoQuote('').code,'AUTO')
 console.log('Automatic offers and manual override passed')
+
+const metaCfg=settings({media:[product.image],mediaMeta:{[product.image]:{name:'Amber',alt:'Amber jar',arAlt:'عطر ذهبي',caption:'Amber & gold'}}})
+const optimized={...product,arSeoTitle:'عطر ذهبي',arSeoDescription:'عطر الورد',tags:['Floral']}
+assert.throws(()=>validate([{...optimized,tags:['Rose','rose']}]))
+assert.throws(()=>settings({media:[link],mediaMeta:{[link]:{name:'Product',alt:'a'.repeat(161)}}}))
+const localized=storefront(new URL('https://example.org/products/A1?lang=ar'),[optimized],page,metaCfg)
+assert.ok(localized.body.includes('<title>عطر ذهبي</title>'))
+assert.ok(localized.body.includes('"alts":["عطر ذهبي"]'))
+assert.ok(!localized.body.includes('"tags":["Floral"]'))

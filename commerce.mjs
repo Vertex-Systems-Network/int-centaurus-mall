@@ -35,6 +35,10 @@ export function settings(a={}){
  if(!v)continue
  if(typeof v.name!=='string'||!v.name.trim()||v.name.length>120||v.bytes!=null&&(!Number.isInteger(v.bytes)||v.bytes<0||v.bytes>5000000))throw Error('Invalid media details')
  out.mediaMeta[u]={name:v.name.trim(),bytes:v.bytes??null}
+ for(const [field,max] of [['alt',160],['arAlt',160],['caption',250]])if(v[field]!=null){
+ if(typeof v[field]!=='string'||v[field].length>max)throw Error('Invalid media '+field)
+ out.mediaMeta[u][field]=v[field].trim()
+ }
  }
  out.shipping={}
  for(const [k,x] of Object.entries(a.shipping||{})){

@@ -11,9 +11,10 @@ export function validate(rows){
  let id=r.sku.toUpperCase()
  if(seen.has(id))throw Error('Duplicate SKU · '+id)
  seen.add(id)
- for(const [k,n] of [['seoTitle',70],['seoDescription',180]])if(r[k]!==undefined&&(typeof r[k]!=='string'||r[k].length>n))throw Error('Invalid SEO field '+k)
+ for(const [k,n] of [['seoTitle',70],['seoDescription',180],['arSeoTitle',70],['arSeoDescription',180]])if(r[k]!==undefined&&(typeof r[k]!=='string'||r[k].length>n))throw Error('Invalid SEO field '+k)
  if(r.featured!==undefined&&typeof r.featured!=='boolean')throw Error('Invalid featured setting')
  if(r.family!==undefined&&(typeof r.family!=='string'||!/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(r.family)))throw Error('Product group must use SKU format.')
+ if(r.tags!==undefined&&(!Array.isArray(r.tags)||r.tags.length>50||r.tags.some(v=>typeof v!=='string'||!v.trim()||v.length>70||v.includes(','))||new Set(r.tags.map(v=>v.trim().toLowerCase())).size!==r.tags.length))throw Error('Use up to 50 unique product tags of 70 characters each.')
  const links=r.gallery??[], tags=r.collections??[]
  if(!Array.isArray(links)||links.length>7||links.some(u=>typeof u!=='string'||u.length>1500||new URL(u).protocol!=='https:')||new Set([r.image,...links]).size!==1+links.length)throw Error('Enter up to seven unique additional HTTPS images.')
  if(!Array.isArray(tags)||tags.length>30||tags.some(t=>typeof t!=='string'||!t.trim()||t.includes(',')||t.length>70)||new Set(tags.map(t=>t.toLowerCase())).size!==tags.length)throw Error('Use unique collection names, up to 70 characters each.')

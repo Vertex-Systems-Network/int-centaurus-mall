@@ -8,11 +8,14 @@ export default screen((props,{emit,expose,onMounted,onBeforeUnmount,watch,watchE
 
 const tr=(a:string,b:string)=>props.ar?b:a
 const dialog=ref<HTMLDialogElement>(),file=ref<HTMLInputElement>(),query=ref(''),source=ref(''),category=ref(''),candidate=ref(''),failed=ref(false),ready=ref(false),count=ref(24),drag=ref(false),sort=ref('recent'),title=ref(''),dimensions=ref('')
+const optimize=ref(false),alt=ref(''),arAlt=ref(''),caption=ref(''),replacing=ref('')
 let choose:Function=()=>{}
 function reset(){query.value='';source.value='';category.value='';count.value=24;sort.value='recent'}
 function open(fn:Function){choose=fn;reset();select('');emit('clear');dialog.value?.showModal()}
 function select(u:string){
  if(candidate.value===u)return
+ const info=props.meta[u]
+ alt.value=info?.alt||'';arAlt.value=info?.arAlt||'';caption.value=info?.caption||''
  candidate.value=u;failed.value=false;ready.value=false;dimensions.value='';title.value=props.meta[u]?.name||''
 }
 function uploaded(u:string){reset();select(u)}
@@ -21,7 +24,7 @@ function preview(e:any){ready.value=true;dimensions.value=e.target.naturalWidth+
 function files(list?:FileList|null){
  drag.value=false
  if(props.busy||props.demo||!list?.length)return
- emit('upload',Array.from(list))
+ emit('upload',Array.from(list),optimize.value)
  if(file.value)file.value.value=''
 }
 expose({open,uploaded})
@@ -36,7 +39,7 @@ const entries=computed(()=>{
  const result=props.links.map((u,i)=>{
  const products=map.get(u)||[],drive=u.startsWith('https://drive.google.com/')
  const name=props.meta[u]?.name||products[0]?.title||tr('Image ','صورة ')+(i+1)
- return {u,products,drive,name,used:used.has(u),text:[name,...products.flatMap(p=>[p.title,p.arabic,p.sku,p.category])].join(' ').toLowerCase()}
+ return {u,products,drive,name,used:used.has(u),text:[name,props.meta[u]?.alt,props.meta[u]?.arAlt,props.meta[u]?.caption,...products.flatMap(p=>[p.title,p.arabic,p.sku,p.category])].join(' ').toLowerCase()}
  }).filter(x=>x.text.includes(query.value.trim().toLowerCase())&&(!category.value||x.products.some(p=>p.category===category.value))&&(!source.value||(source.value==='drive'?x.drive:source.value==='used'?x.used:!x.used)))
  return sort.value==='name'?result.sort((a,b)=>a.name.localeCompare(b.name)):result
 })
@@ -84,7 +87,7 @@ return function draw() {
           files(file.value?.files);
         }} /><button type="button" disabled={busy || demo} className={classes("primary")} onClick={($event: any) => {
           drive ? file.value?.click() : emit('connect');
-        }}>{drive ? tr('Choose files', 'اختر الملفات') : tr('Connect Drive', 'ربط درايف')}</button></div>{!demo ? <p>{tr('Uploads are shared with anyone who has the link.', 'الصور المرفوعة متاحة لمن يملك الرابط.')}</p> : null}{!inline && error ? <p className={classes("error")}>{error}</p> : null}{queue.length ? <div aria-live="polite" className={classes("queue")}><progress value={queue.filter(x => x.done).length} max={queue.length} />{each(queue, q => <div className={classes("bar")}><span>{q.file.name}</span><b>{q.state}</b>{q.retry ? <button type="button" disabled={busy} onClick={($event: any) => {
+        }}>{drive ? tr('Choose files', 'اختر الملفات') : tr('Connect Drive', 'ربط درايف')}</button></div>{!demo?<label className="check"><input type="checkbox" checked={optimize.value} onChange={e=>optimize.value=e.target.checked}/>{tr('Optimize still photos · WebP up to 1600 px (flattens animation)','تحسين الصور الثابتة · WebP حتى 1600 بكسل')}</label>:null}{!demo ? <p>{tr('Uploads are shared with anyone who has the link.', 'الصور المرفوعة متاحة لمن يملك الرابط.')}</p> : null}{!inline && error ? <p className={classes("error")}>{error}</p> : null}{queue.length ? <div aria-live="polite" className={classes("queue")}><progress value={queue.filter(x => x.done).length} max={queue.length} />{each(queue, q => <div className={classes("bar")}><span>{q.file.name}</span><b>{q.state}</b>{q.retry ? <button type="button" disabled={busy} onClick={($event: any) => {
             emit('retry', q);
           }}>{tr('Retry', 'إعادة المحاولة')}</button> : null}</div>)}</div> : null}<div className={classes("filters")}><label className={classes("searchFile")}><Search size={16} /><input type="search" value={query.value ?? ""} placeholder={tr('Search name or SKU', 'البحث بالاسم أو الرمز')} onChange={($event: any) => {
             query.value = $event.target.value;
@@ -121,7 +124,7 @@ return function draw() {
               select(x.u);
             }}><img src={thumb(x.u)} loading="lazy" referrerPolicy="no-referrer" alt="" /><span>{x.name}</span>{candidate.value === x.u ? <Check size={20} /> : null}</button>)}</div>{!entries.value.length ? <div className={classes("empty")}><Photo /><p>{links.length ? tr('No matching images', 'لا توجد نتائج') : tr('Upload images to start your library', 'ارفع الصور للبدء')}</p></div> : null}{entries.value.length > count.value ? <button type="button" onClick={($event: any) => {
             count.value += 24;
-          }}>{tr('Load more', 'عرض المزيد')}</button> : null}</div>{chosen.value ? <div className={classes("detail")}><div className={classes("bar")}><strong>{chosen.value.name}</strong><button type="button" aria-label="Clear selection" onClick={($event: any) => {
+          }}>{tr('Load more', 'عرض المزيد')}</button> : null}</div> {replacing.value?<div className="box"><p>{tr('Select a replacement above, or upload a new image.','اختر صورة بديلة أو ارفع صورة جديدة')}</p><button type="button" onClick={()=>replacing.value=''}>{tr('Cancel','إلغاء')}</button>{chosen.value&&candidate.value!==replacing.value?<button type="button" disabled={busy} onClick={()=>{emit('replace',replacing.value,candidate.value);replacing.value=''}}>{tr('Apply replacement','تأكيد الاستبدال')}</button>:null}</div>:null}{chosen.value ? <div className={classes("detail")}><div className={classes("bar")}><strong>{chosen.value.name}</strong><button type="button" aria-label="Clear selection" onClick={($event: any) => {
               select('');
             }}>×</button></div><img key={candidate.value} src={thumb(candidate.value)} referrerPolicy="no-referrer" alt="" onLoad={($event: any) => {
             preview($event);
@@ -131,11 +134,13 @@ return function draw() {
                 title.value = $event.target.value;
               }} onBlur={($event: any) => {
                 title.value = title.value.trim();
-              }} /></label><button type="button" disabled={busy || !title.value || title.value === chosen.value.name} onClick={($event: any) => {
-              emit('rename', candidate.value, title.value);
-            }}>{tr('Rename', 'إعادة التسمية')}</button>{!chosen.value.used && stored.includes(candidate.value) ? <button type="button" disabled={busy} className={classes("danger")} onClick={($event: any) => {
+              }} /></label><label>Alt text · EN · {alt.value.length}/160<textarea maxLength={160} value={alt.value} onChange={e=>alt.value=e.target.value}/></label>
+<label>النص البديل · AR<textarea dir="rtl" maxLength={160} value={arAlt.value} onChange={e=>arAlt.value=e.target.value}/></label>
+<label>{tr('Caption','التسمية التوضيحية')}<textarea maxLength={250} value={caption.value} onChange={e=>caption.value=e.target.value}/></label>
+<button type="button" disabled={busy} onClick={()=>emit('rename',candidate.value,(title.value||chosen.value.name).slice(0,120),alt.value,arAlt.value,caption.value)}>{tr('Save details','حفظ التفاصيل')}</button>
+{chosen.value.used?<button type="button" disabled={busy} onClick={()=>{replacing.value=candidate.value;reset()}}>{tr('Replace everywhere','استبدال في كل مكان')}</button>:null}{!chosen.value.used && stored.includes(candidate.value) ? <button type="button" disabled={busy} className={classes("danger")} onClick={($event: any) => {
               emit('remove', candidate.value);
-            }}><Trash2 />{tr('Remove from library', 'إزالة من المكتبة')}</button> : null}</React.Fragment> : <button type="button" disabled={!ready.value || busy} className={classes("primary")} onClick={($event: any) => {
+            }}><Trash2 />{tr('Delete from library', 'إزالة من المكتبة')}</button> : null}</React.Fragment> : <button type="button" disabled={!ready.value || busy} className={classes("primary")} onClick={($event: any) => {
             apply($event);
           }}>{tr('Use image', 'استخدام الصورة')}</button>}</div> : null}</div></Dynamic></>;
 }

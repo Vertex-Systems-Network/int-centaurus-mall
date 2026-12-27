@@ -62,3 +62,10 @@ dialog.mediaBox{width:min(960px,94vw);max-height:90dvh;box-shadow:0 20px 100px #
 @media(max-width:1170px){.workbench{grid-template-columns:280px minmax(0,1fr)}}
 @media(max-width:980px){.workbench{grid-template-columns:100%}.controls{max-height:540px}.screen{height:530px;overflow-y:auto}.previewBar select:first-child{min-width:106px}}
 }
+.facet,.listing,.choicesICM{display:grid;gap:9px;min-width:0;font-size:14px}
+.facet>div{display:flex;flex-wrap:wrap;gap:5px}.facet>div button,.choicesICM button[aria-pressed=true],.listing button[aria-pressed=true]{background:#e5f3eb;color:#104832;border-color:#bcd9c8}
+.facet button,.choicesICM button{white-space:normal;overflow-wrap:anywhere;text-align:start;justify-content:flex-start;height:auto}
+.choicesICM{width:min(88vw,max(265px,var(--radix-popover-trigger-width)));background:white;border:1px solid #ddd;border-radius:12px;padding:12px;box-shadow:0 10px 35px #17382722;z-index:9999;max-height:var(--radix-popover-content-available-height);overflow:auto}
+.choicesICM div{max-height:210px;overflow:auto}.choicesICM button{width:100%;border:0}
+.snippet{padding:16px;line-height:1.5;border-radius:12px;border:1px solid #dde2de;color:#474747;overflow-wrap:anywhere;background:white}
+.snippet div{font-size:20px;color:#1a0dab;line-height:1.3;margin:5px 0}

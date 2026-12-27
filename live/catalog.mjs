@@ -20,9 +20,13 @@ export function storefront(url,rows,template,cfg={},preview=false){
  const local=l=>l?.[ar?1:0]||l?.[0]||l?.[1]
  const selectedCollection=url.searchParams.get('collection')||''
  const items=publicItems(rows,market,ar).filter(p=>theme.features.showSold||p.stock),sku=url.pathname.startsWith('/products/')?url.pathname.slice(10):null
+ for(const p of items){
+ p.alts=p.images.map(u=>(ar?cfg.mediaMeta?.[u]?.arAlt:cfg.mediaMeta?.[u]?.alt)||p.title)
+ p.captions=p.images.map(u=>cfg.mediaMeta?.[u]?.caption||'')
+ }
  const item=items.find(p=>p.sku===sku),meta=item&&rows.find(r=>r.sku===sku)
- const title=page?local(page.title)+' · '+name:sku===null&&local(theme.labels.homeTitle)|| (item?(!ar&&meta.seoTitle||item.title+' · '+name):name)
- const description=page?local(page.copy)?.slice(0,180)||title:sku===null&&local(theme.labels.homeMeta)||(item?(!ar&&meta.seoDescription||item.description.slice(0,180)||item.title):ar?'اكتشف مجموعاتنا في دول الخليج':'Explore '+name+' across the Gulf.')
+ const title=page?local(page.title)+' · '+name:sku===null&&local(theme.labels.homeTitle)|| (item?((ar?meta.arSeoTitle:meta.seoTitle)||item.title+' · '+name):name)
+ const description=page?local(page.copy)?.slice(0,180)||title:sku===null&&local(theme.labels.homeMeta)||(item?((ar?meta.arSeoDescription:meta.seoDescription)||item.description.slice(0,180)||item.title):ar?'اكتشف مجموعاتنا في دول الخليج':'Explore '+name+' across the Gulf.')
  const data={preview,previewBag:preview&&url.pathname==='/bag',theme,slug,selectedCollection,currencies:Object.fromEntries(enabled.map(m=>[m,currencies[m]])),items,market,ar,sku,brandInfo:{name,logo,mark,accent,headline,arabicHeadline,email,privacy,returns,shippingPolicy,facebook,instagram,tiktok,youtube},fee:cfg.shipping?.[market]??null}
  const parts={TITLE:escape(title),DESCRIPTION:escape(description),LANG:ar?'ar':'en',DIR:ar?'rtl':'ltr',DATA:JSON.stringify(data).replaceAll('<','\\u003c'),ROBOTS:preview||slug!==null&&!page||!page&&(!items.length||sku!==null&&!item)?'noindex':'index,follow',PREVIEW:item?'<meta property="og:image" content="'+escape(item.images[0])+'">':''}
  const source=preview?template.replace('<head>',`<head><meta http-equiv="Content-Security-Policy" content="connect-src 'none'; form-action 'none'">`):template

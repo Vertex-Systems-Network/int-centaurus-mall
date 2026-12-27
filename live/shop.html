@@ -25,7 +25,7 @@ try{let d=JSON.parse(localStorage.getItem(key));if(d){wish=new Set(d.wish.filter
 function photo(p,i=0,cls='photo'){
  let u=p.images[i],id=u.match(/^https:\/\/drive\.google\.com\/file\/d\/([\w-]+)/)
  if(id)u='https://drive.google.com/thumbnail?id='+id[1]+'&sz=w1000'
- return '<img class="'+cls+' loadingImg" onload="this.classList.remove(&quot;loadingImg&quot;)" referrerpolicy=no-referrer src="'+esc(u)+'" alt="'+esc(p.title)+'" onerror="this.hidden=true">'
+ return '<img class="'+cls+' loadingImg" onload="this.classList.remove(&quot;loadingImg&quot;)" referrerpolicy=no-referrer src="'+esc(u)+'" alt="'+esc(p.alts?.[i]||p.title)+'" title="'+esc(p.captions?.[i]||'')+'" onerror="this.hidden=true">'
 }
 function refresh(){
  try{localStorage.setItem(key,JSON.stringify({wish:[...wish],cart:[...cart]}))}catch{}
