@@ -29,8 +29,23 @@ function photo(p,i=0,cls='photo'){
 }
 const tracking=brandInfo.pixels||{},resumeKey=key+'-started'
 let opted=false
+const events=brandInfo.services?.visitors
+function track(event){
+ if(!opted||preview||!events||navigator.globalPrivacyControl)return
+ try{
+ const id=store=>store.icmVisit||(store.icmVisit=crypto.randomUUID())
+ if(Date.now()-Number(sessionStorage.icmSeen||0)>1800000){delete sessionStorage.icmVisit;delete sessionStorage.icmSource}
+ sessionStorage.icmSeen=Date.now()
+ const ref=document.referrer?new URL(document.referrer).hostname:''
+ const source=new URL(location.href).searchParams.has('utm_campaign')?'Campaign':!ref?'Direct':/(facebook|tiktok|instagram|youtube)/i.test(ref)?'Social':/(google|bing|duckduckgo)/i.test(ref)?'Search':'Referral'
+ if(ref!==location.hostname||!sessionStorage.icmSource)sessionStorage.icmSource=source
+ fetch('/api/integrations/event',{method:'POST',headers:{'Content-Type':'application/json'},keepalive:true,credentials:'omit',body:JSON.stringify({event,market,consent:true,user:id(localStorage),session:id(sessionStorage),device:innerWidth<768?'Mobile':'Desktop',source:sessionStorage.icmSource})}).catch(()=>{})
+ }catch{}
+}
+window.icmTrack=name=>{if(events?.includes(name))track(name)}
 function conversion(event,lines,total,id){
  if(!opted||preview)return
+ track(event)
  try{
  const products=lines.map(([sku,n])=>({item_id:sku,quantity:n,price:byId.get(sku)?.sale??byId.get(sku)?.price??0}))
  const value=total??products.reduce((s,x)=>s+x.price*x.quantity,0)
@@ -44,6 +59,7 @@ function conversion(event,lines,total,id){
 function enable(){
  if(opted||preview)return
  opted=true
+ track('page_view')
  const script=src=>{let el=document.createElement('script');el.async=true;el.src=src;document.head.append(el)}
  if(tracking.google){
  window.dataLayer=window.dataLayer||[]
@@ -81,14 +97,15 @@ function recovery(){
  }
  }catch{}
  const providers=Object.keys(tracking).filter(k=>tracking[k])
+ if(events&&!navigator.globalPrivacyControl)providers.push(t('store analytics (30-day visitor and session IDs, device, source, market and actions)','تحليلات المتجر لمدة 30 يوماً'))
  if(!providers.length)return
- const choice='icm-consent-'+JSON.stringify(tracking)
+ const choice='icm-consent-'+JSON.stringify([tracking,events])
  const box=document.createElement('div');box.className='note'
  const ask=()=>{
  box.replaceChildren(document.createTextNode(t('Share browsing and purchase events with ','مشاركة نشاط التصفح والشراء مع ')+providers.join(', ')+'? '))
  for(const v of ['yes','no']){
  const button=document.createElement('button');button.textContent=v==='yes'?t('Allow','سماح'):t('Decline','رفض')
- button.onclick=()=>{try{localStorage.setItem(choice,v)}catch{}if(v==='yes')enable();else if(opted){location.reload();return}compact()}
+ button.onclick=()=>{try{localStorage.setItem(choice,v);if(v==='no'){delete sessionStorage.icmSeen;delete localStorage.icmVisit;delete sessionStorage.icmVisit;delete sessionStorage.icmSource}}catch{}if(v==='yes')enable();else if(opted){location.reload();return}compact()}
  box.append(button)
  }
  }

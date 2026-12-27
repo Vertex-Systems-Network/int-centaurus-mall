@@ -12,7 +12,7 @@ export function Credentials({provider,connection,run}){
  return <div className="toolkit">
  <div className="bar">
  <button type="button" onClick={()=>{toggle(!open);edit({});set({})}}>{open?'Cancel':connection.saved?'Replace credentials':'Set up credentials'}</button>
- {connection.saved&&provider!=='shippo'&&<button type="button" className="danger" onClick={()=>confirm('Remove saved credentials? Any Cloudflare settings remain in effect.')&&run('configure',{provider,mode:'remove'})}>Remove saved credentials</button>}
+ {connection.saved&&provider!=='shippo'&&<button type="button" className="danger" onClick={()=>confirm('Uninstall this add-on and delete its saved credentials?')&&run('configure',{provider,mode:'remove'})}>Disconnect and uninstall</button>}
  </div>
  {open&&<div className="box toolkit">
  {fields.map(key=>key==='SHIP_FROM_JSON'?<div key={key}><h3>Sender address</h3><div className="toolrow">{['name','street1','city','state','zip','country','phone'].map(k=><label key={k}>{k==='country'?'Country code':k}<input value={sender[k]||''} onChange={e=>set({...sender,[k]:k==='country'?e.target.value.toUpperCase():e.target.value})}/></label>)}</div></div>:
@@ -23,28 +23,6 @@ export function Credentials({provider,connection,run}){
  </div>
 }
 
-export function ShippingAddons({status,run}){
- const manual=status.shipping==='manual'
- return <section className="box toolkit">
- <div className="bar"><h2>Shipping add-ons</h2><span className="chip">{manual?'Manual tracking':status.shipping}</span></div>
- <p>{manual?'Enter carrier, tracking number and tracking link on each order. No external shipping requests are made.':'Disable the active add-on to stop provider requests and return to manual tracking.'}</p>
- {status.addons.map(a=>{
- const link=status.connections[a.id],active=status.shipping===a.id
- const change=mode=>run('configure',{mode,provider:a.id})
- return <div key={a.id} className="box toolkit">
- <div className="bar"><h3>{a.name}</h3><small>{active?'Enabled':link.installed?'Installed · off':'Optional'}</small></div>
- <p>Live rates, label purchase and automatic tracking on shipped orders. Arrange COD collection separately.</p>
- {!link.installed?<button onClick={()=>change('install')}>Install {a.name}</button>:<>
- {link.saved&&!active&&<p>Credentials saved. Verify and enable to start tracking.</p>}{link.unavailable&&<p role="alert">Unable to read saved credentials. Manual mode is active.</p>}
- {!active&&<Credentials provider={a.id} connection={link} run={run}/>}
- <div className="bar">
- {active?<button className="danger" onClick={()=>change('disable')}>Disable {a.name}</button>:<button className="primary" disabled={!link.saved&&!!status.missing[a.id].length} onClick={()=>change('enable')}>Verify & enable {a.name}</button>}
- <button className="danger" onClick={()=>confirm('Remove this add-on and its saved credentials? Existing tracking details will remain.')&&change('remove')}>Uninstall</button>
- </div></>}
- </div>
- })}
- </section>
-}
 function ShippoPanel({order,api,refresh}){
  const [box,set]=useState({length:'',width:'',height:'',weight:'',state:'',postal:''}),[r,show]=useState({}),[busy,wait]=useState(false)
  const d=order.details

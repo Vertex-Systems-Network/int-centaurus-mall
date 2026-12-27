@@ -2,6 +2,7 @@ import React,{useEffect,useState} from 'react'
 import {markets,digits} from '../../shared.mjs'
 import {UiSelect} from './runtime'
 export function Team({api,ar,demo,permissions,save}){
+ const [term,find]=useState('')
  const t=(en,arabic)=>ar?arabic:en
  const [staff,setStaff]=useState([]),[events,setEvents]=useState([]),[name,setName]=useState(''),[role,setRole]=useState('Viewer'),[secret,setSecret]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('')
  const [offset,page]=useState(0)
@@ -34,15 +35,16 @@ export function Team({api,ar,demo,permissions,save}){
  {error&&<p className="error">{error}</p>}
  {staff.map((s,i)=><div className="line" key={i}>{s.name} · {s.role}{s.enabled&&!demo&&<Permissions staff={s} list={permissions} save={save}/>}{s.enabled?<button className="danger" disabled={busy||demo} onClick={()=>confirm(t('Disable access and end all sessions for ','إلغاء الوصول وإنهاء الجلسات لـ ')+s.name+'?')&&run({action:'disable',id:s.id})}>{t('Disable','تعطيل')}</button>:t('Disabled','معطل')}</div>)}
  </section>
- <section className="box"><h2>{t('Activity · 100 per page','آخر 100 نشاط')}</h2><div className="bar"><button disabled={busy||!offset} onClick={()=>run(null,offset-100)}>Newer</button><button disabled={busy||events.length<100} onClick={()=>run(null,offset+100)}>Older</button></div>{events.map((e,i)=><div className="line" key={i}><span>{e.actor} · {e.action}</span><p>{new Date(e.created_at).toLocaleString()}</p></div>)}</section></div>
+ <section className="box"><h2>{t('Activity · 100 per page','آخر 100 نشاط')}</h2><div className="bar"><button disabled={busy||!offset} onClick={()=>run(null,offset-100)}>Newer</button><button disabled={busy||events.length<100} onClick={()=>run(null,offset+100)}>Older</button></div><input type="search" placeholder="Actor or action on this page" value={term} onChange={e=>find(e.target.value)}/>{events.filter(e=>(e.actor+" "+e.action).toLowerCase().includes(term.toLowerCase())).map((e,i)=><div className="line" key={i}><span>{e.actor} · {e.action}</span><p>{new Date(e.created_at).toLocaleString()}</p></div>)}</section></div>
 }
-export function Campaigns({initial,active,market,update,report,money,ar}){
+export function Campaigns({analytics,initial,active,market,update,report,money,ar}){
+ const [term,find]=useState('')
  const [list,setList]=useState(initial),[copied,setCopied]=useState('')
  const t=(a,b)=>ar?b:a
  const save=next=>{setList(next);update(next)}
  return <div className="stack"><section className="box"><div className="bar"><h2>{t('Campaign links','روابط الحملات')}</h2><button onClick={()=>save([{slug:crypto.randomUUID().slice(0,10),name:'',source:'Instagram',market,enabled:true},...list])}>{t('New campaign','حملة جديدة')}</button></div>
  <p>{t('Save before sharing. Reports count orders from the last campaign link opened in the same browser tab, excluding cancellations and returns.','احفظ قبل المشاركة. تُنسب الطلبات لآخر رابط في نفس التبويب باستثناء المرتجعات والإلغاءات.')}</p></section>
- {list.map((c,i)=>{
+ <input type="search" placeholder="Campaign, market or source" value={term} onChange={e=>find(e.target.value)}/>{list.filter(c=>[c.name,c.market,c.source].join(" ").toLowerCase().includes(term.toLowerCase())).map((c,i)=>{
  const patch=item=>save(list.map(x=>x===c?{...x,...item}:x))
  const link=location.origin+'/?'+new URLSearchParams({market:c.market,utm_campaign:c.slug,utm_source:c.source,utm_medium:'social'})
  const stats=report.find(r=>r.market===c.market&&r.slug===c.slug)
@@ -51,7 +53,7 @@ export function Campaigns({initial,active,market,update,report,money,ar}){
  <label>{t('Source','المصدر')}<input maxLength={60} value={c.source} onChange={e=>patch({source:e.target.value})}/></label>
  <label>{t('Market','السوق')}<UiSelect value={c.market} items={[...new Set([...active,c.market])]} disabled={!!stats} onValueChange={market=>patch({market})}/></label></div>
  <label className="check"><input type="checkbox" checked={c.enabled} onChange={e=>patch({enabled:e.target.checked})}/>{t('Track orders','تتبع الطلبات')}</label>
- <input readOnly value={link} onFocus={e=>e.target.select()}/><div className="bar"><b>{stats?.n||0} {t('orders','طلبات')} · {money(stats?.amount||0,c.market)}</b><button disabled={!c.enabled||!c.name.trim()} onClick={async()=>{try{await navigator.clipboard.writeText(link);setCopied(c.slug)}catch{setCopied('')}}}>{copied===c.slug?t('Copied','تم النسخ'):t('Copy link','نسخ الرابط')}</button></div>
+ <input readOnly value={link} onFocus={e=>e.target.select()}/><div className="bar">{analytics&&<b>{stats?.n||0} {t('orders','طلبات')} · {money(stats?.amount||0,c.market)}</b>}<button disabled={!c.enabled||!c.name.trim()} onClick={async()=>{try{await navigator.clipboard.writeText(link);setCopied(c.slug)}catch{setCopied('')}}}>{copied===c.slug?t('Copied','تم النسخ'):t('Copy link','نسخ الرابط')}</button></div>
  </section>})}</div>
 }
 export function Refund({order,api,ar,owner,refresh,demo}){

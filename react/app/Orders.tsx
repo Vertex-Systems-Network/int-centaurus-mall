@@ -24,11 +24,12 @@ function focus(o:any){
  for(const k of Object.keys(form))form[k]=o?.details[k]||''
 }
 const invoice=ref(false)
+const from=ref(''),to=ref('')
 const segment=ref(''),filters=ref<any>({})
 async function search(start=0,fresh=true){
  if(loading.value)return
  loading.value=true;error.value=''
- if(fresh)filters.value={action:'search',segment:segment.value,view:customers.value?'Customers':'Orders',q:q.value,status:status.value,market:market.value,email:email.value}
+ if(fresh)filters.value={from:from.value,to:to.value,action:'search',segment:segment.value,view:customers.value?'Customers':'Orders',q:q.value,status:status.value,market:market.value,email:email.value}
  try{
  const list=await props.api('orders',{...filters.value,offset:start})
  rows.value=list;total.value=list[0]?.matches||0;offset.value=start
@@ -119,7 +120,7 @@ return function draw() {
           label: l(value)
         }))]} onValueChange={($event: any) => {
           status.value = $event;
-        }} /> : null}<button aria-busy={loading.value} disabled={loading.value} className={classes("primary")}>{tr('Search', 'بحث')}</button></form>{loading.value ? <div className={classes("bones")}>{each(5, n => <i className={classes("sk-field")} />)}</div> : <React.Fragment>{!rows.value.length ? <p className={classes("empty")}>{tr('No matching records', 'لا توجد نتائج')}</p> : <React.Fragment>{customers.value ? <React.Fragment>{each(rows.value, c => <button className={classes("line")} onClick={($event: any) => {
+        }} /> : null}<label>{customers.value?'Last order from':'Ordered from'}<input type="date" value={from.value} onChange={e=>from.value=e.target.value}/></label><label>Through<input type="date" value={to.value} onChange={e=>to.value=e.target.value}/></label><button type="button" onClick={()=>{from.value=to.value=segment.value=q.value=market.value=status.value='';search()}}>Clear</button><button aria-busy={loading.value} disabled={loading.value} className={classes("primary")}>{tr('Search', 'بحث')}</button></form>{loading.value ? <div className={classes("bones")}>{each(5, n => <i className={classes("sk-field")} />)}</div> : <React.Fragment>{!rows.value.length ? <p className={classes("empty")}>{tr('No matching records', 'لا توجد نتائج')}</p> : <React.Fragment>{customers.value ? <React.Fragment>{each(rows.value, c => <button className={classes("line")} onClick={($event: any) => {
               historyFor(c.email);
             }}><span>{c.buyer.name} · {c.email}<p>{c.buyer.phone} · {new Date(c.last_order).toLocaleDateString()}</p></span><b>{c.n}{l('Orders')} →</b></button>)}</React.Fragment> : <React.Fragment>{each(rows.value, o => <button className={classes("line")} onClick={($event: any) => {
               focus(o);

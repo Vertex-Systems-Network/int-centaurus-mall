@@ -1,4 +1,5 @@
-import {Credentials,ShippingAddons} from './Shipping'
+import {Market} from './Marketplace'
+import {Credentials} from './Shipping'
 import React,{useState,useEffect} from 'react'
 import {UiSelect} from './runtime'
 
@@ -8,6 +9,7 @@ function download(data,name){
  el.download=name.endsWith('.xml')?name:name+'.json';el.click();setTimeout(()=>URL.revokeObjectURL(el.href),1500)
 }
 const tips={
+ shippo:'Create a Shippo API token and enter your sender address. Save verifies the token and starts tracking. Test with a test token first. COD collection is separate.',
  payments:'Stripe · Set secret key and signing secret, then register /api/integrations/webhook for checkout.session.completed and checkout.session.expired. Use test mode first. Card checkout is optional for AE, SA and QA.',
  mail:'Resend · Verify the sending domain. Set sender and API key. Record prior opt-in before scheduling email. Messages include an unsubscribe link.',
  meta:'Use a catalog management token, catalog ID and Graph API version. Use a dedicated catalogue per market.',
@@ -16,9 +18,10 @@ const tips={
  invoice:'Connect a country-specific invoicing gateway. Set legal seller details and a trusted HTTPS endpoint that accepts the store invoice format. Verify the issued receipt with your provider.',
  backups:'Automatic encrypted backups retain 14 days of business data. Access keys, live sessions and image binaries are excluded.'
 }
-export function Connections({api,market,rev,demo,refresh,onRevision}){
+export function Connections({api,market,rev,demo,refresh,onRevision,onFeatures,go}){
+ const [selected,select]=useState('')
  const [status,set]=useState(null),[msg,say]=useState(''),[busy,wait]=useState(false),[cursor,page]=useState({}),[form,fields]=useState({}),[review,view]=useState('')
- const load=async()=>set(await api('integrations/status'))
+ const load=async()=>{const s=await api('integrations/status');set(s);onFeatures({analytics:s.connections.analytics.enabled,visitors:s.connections.visitors.enabled})}
  useEffect(()=>{if(!demo)load().catch(e=>say(e.message))},[])
  async function run(action,params={}){
  wait(true);say('')
@@ -38,14 +41,12 @@ export function Connections({api,market,rev,demo,refresh,onRevision}){
  }
  if(demo)return <section className="box">Integrations are disabled in demo mode.</section>
  return <fieldset className="stack" disabled={busy}>
- <div className="box toolkit"><h2>Connected services · {market}</h2>
- <p>Add provider credentials below or use Cloudflare secrets. Configured means keys are present. Verify each connection in test mode before going live.</p>
- <p>Scheduled worker · {status?.last?.at||'Waiting for first run'} {status?.last?.errors?.join(', ')}</p>
- {busy&&<progress/>}{msg&&<p role="status" className="notice">{msg}</p>}</div>
- {status&&<ShippingAddons status={status} run={run}/>}
- {status&&Object.entries(tips).map(([k,text])=><section className="box toolkit" key={k}>
+ {selected==='backups'&&<p>Scheduled worker · {status?.last?.at||'Waiting for first run'} {status?.last?.errors?.join(', ')}</p>}
+ {busy&&<progress/>}{msg&&<p role="status" className="notice">{msg}</p>}
+ {status?<Market {...{status,run,selected,select:id=>{select(id);say("");fields({})},go}}/>:!msg&&<progress/>}
+ {status&&Object.entries(tips).filter(([k])=>selected===k&&(k==="backups"||status.connections[k]?.enabled)).map(([k,text])=><section className="box toolkit" key={k}>
  <div className="bar"><h2>{k.toUpperCase()}</h2><span className="chip">{status.missing[k].length?'Setup required':'Configured'}</span></div>
- <p>{text}</p><small style={{overflowWrap:'anywhere'}}> {status.missing[k].join(' · ')}</small>
+ <p>{text}</p>{k!=="backups"&&<p>Configured means keys are present. Verify the connection in test mode before going live.</p>}<small style={{overflowWrap:'anywhere'}}> {status.missing[k].join(' · ')}</small>
  {status.connections[k]&&<Credentials provider={k} connection={status.connections[k]} run={run}/>}
  {['meta','google','tiktok'].includes(k)&&<div className="bar"><a href={'/feeds/'+k+'.csv?market='+market}>Download {market} feed</a>
  <button disabled={!!status.missing[k].length} onClick={()=>confirm('Submit active products to '+k+'?')&&run('sync',{provider:k,market,start:cursor[k]||0})}>{cursor[k]?'Next batch':'Sync inventory'}</button></div>}
@@ -64,6 +65,8 @@ export function Connections({api,market,rev,demo,refresh,onRevision}){
 }
 export function Dispatch({api,order,refresh}){
  const [r,show]=useState({}),[busy,wait]=useState(false)
+ const [links,features]=useState({})
+ useEffect(()=>{api('integrations/shipping').then(features).catch(()=>{})},[])
  const d=order.details
  async function run(action,extra={}){
  wait(true)
@@ -78,11 +81,11 @@ export function Dispatch({api,order,refresh}){
  return <details className="toolkit noPrint"><summary>Payment & e-invoice</summary>
  <fieldset disabled={busy}>
  {d.payment&&<p>Stripe · {d.payment.state}</p>}
- {d.payment?.state==='paid'&&!d.refund&&['Returned','Cancelled'].includes(order.status)&&<button className="danger" onClick={()=>confirm('Refund the full Stripe payment now?')&&run('refund')}>Refund payment</button>}
+ {links.payments&&d.payment?.state==='paid'&&!d.refund&&['Returned','Cancelled'].includes(order.status)&&<button className="danger" onClick={()=>confirm('Refund the full Stripe payment now?')&&run('refund')}>Refund payment</button>}
  <button onClick={()=>run('export')}>Download invoice JSON</button>
  <button onClick={()=>run('xml')}>Download UBL draft</button>
  <small>Draft only. Obtain validation and any required clearance from your provider.</small>
- {d.filing?<p>{d.filing.status} · {d.filing.reference}</p>:<button onClick={()=>confirm('Submit buyer and order to the configured invoicing gateway?')&&run('invoice')}>Submit invoice</button>}
+ {d.filing?<p>{d.filing.status} · {d.filing.reference}</p>:links.invoice&&<button onClick={()=>confirm('Submit buyer and order to the configured invoicing gateway?')&&run('invoice')}>Submit invoice</button>}
  {r.message&&<p>{r.message}</p>}
  </fieldset></details>
 }

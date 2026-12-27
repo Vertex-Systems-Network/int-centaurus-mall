@@ -1,3 +1,6 @@
+import {requirements} from './addons/providers.mjs'
+export {requirements}
+import {record,visits} from './addons/visitors.mjs'
 import {shipping,activeShipping,serviceEnv,configure,publicState} from './addons/registry.mjs'
 import {ubl} from './invoice-xml.mjs'
 import {sign,equal,archive,review,seal,unseal} from './vault.mjs'
@@ -5,15 +8,6 @@ import {digits,markets} from './shared.mjs'
 import {identity,log} from './sessions.mjs'
 import {orders} from './commerce.mjs'
 import {publicItems} from './live/catalog.mjs'
-export const requirements={
- payments:['STRIPE_SECRET_KEY','STRIPE_WEBHOOK_SECRET'],
- mail:['RESEND_API_KEY','MAIL_FROM'],
- ...Object.fromEntries(shipping.map(p=>[p.id,p.fields])),
- meta:['META_TOKEN','META_CATALOG_ID','META_VERSION'],
- google:['GOOGLE_CLIENT_ID','GOOGLE_CLIENT_SECRET','GOOGLE_REFRESH_TOKEN','MERCHANT_ID','MERCHANT_SOURCE'],
- tiktok:['TIKTOK_APP_KEY','TIKTOK_APP_SECRET','TIKTOK_ACCESS_TOKEN','TIKTOK_SHOP_CIPHER','TIKTOK_SKUS_JSON'],
- invoice:['EINVOICE_ENDPOINT','EINVOICE_TOKEN','SELLER_JSON'],
- backups:['ICM_VAULT']}
 const ready=(env,key)=>requirements[key].every(k=>!!env[k])
 const json=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}})
 const origin=env=>env.STORE_ORIGIN||'https://intcentauriusmall.pages.dev'
@@ -140,7 +134,7 @@ async function orderTask(env,sql,input){
  return addon.perform({env,sql,o,input,request})
 
 }
-export const flags=env=>({online:ready(env,'payments'),reminders:ready(env,'mail')&&!!env.ICM_VAULT})
+export const flags=env=>({visitors:env.links?.visitors?.enabled&&env.ICM_VAULT?env.links.visitors.events||[]:null,online:ready(env,'payments'),reminders:ready(env,'mail')&&!!env.ICM_VAULT})
 const emailKey=(env,email)=>sign(env.ADMIN_KEY,'subscription:'+email.toLowerCase().trim())
 async function subscribe(env,input){
  const email=String(input.email||'').trim().toLowerCase()
@@ -260,17 +254,20 @@ export async function integration(req,env,sql){
  return json(await jobs(sql,env))
  }
  if(req.method==='POST'&&(req.headers.get('origin')!==url.origin||!req.headers.get('content-type')?.startsWith('application/json')))return json({},403)
+ if(route==='event'&&req.method==='POST')return record(req,env,sql,markets)
  if(route==='pay'&&req.method==='POST')return pay(req,sql,env)
  if(route==='remind'&&req.method==='POST')return reminder(req,env)
  const user=await identity(req,env,sql)
  if(user?.role!=='Owner')return json({},403)
  env=await serviceEnv(sql,env)
- if(route==='shipping'&&req.method==='GET')return json({shipping:activeShipping(env)?.id||'manual'})
- if(req.method==='GET')return json({...publicState(env,requirements),missing:Object.fromEntries(Object.entries(requirements).map(([name,keys])=>[name,keys.filter(k=>!env[k])])),archives:kv?(await kv.list({prefix:'backup/'})).keys.map(x=>x.name).reverse():[],last:kv?await kv.get('last-run','json'):null,campaigns:kv?(await kv.list({prefix:'campaign/'})).keys.map(x=>x.name):[]})
+ if(route==='visits'&&req.method==='GET')return visits(env)
+ if(route==='shipping'&&req.method==='GET')return json({payments:ready(env,'payments'),invoice:ready(env,'invoice'),shipping:activeShipping(env)?.id||'manual'})
+ if(req.method==='GET')return json({...publicState(env,requirements),missing:Object.fromEntries(Object.entries(requirements).map(([name,keys])=>[name,name==="backups"||env.links[name]?.enabled?keys.filter(k=>!env[k]):[]])),archives:kv?(await kv.list({prefix:'backup/'})).keys.map(x=>x.name).reverse():[],last:kv?await kv.get('last-run','json'):null,campaigns:kv?(await kv.list({prefix:'campaign/'})).keys.map(x=>x.name):[]})
  if(req.method!=='POST')return json({},405)
  const input=await req.json(),action=input.action
  try{
  let result
+ if(['member','schedule','cancelCampaign'].includes(action)&&!ready(env,'mail'))return json({},403)
  if(action==='configure')result=await configure({env,sql,input,requirements,request})
  else if(action==='initialize'){
  if(!await kv.get('job-token'))await kv.put('job-token',crypto.randomUUID()+crypto.randomUUID())

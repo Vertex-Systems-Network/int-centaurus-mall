@@ -34,6 +34,7 @@ export function Manual({rows,market,api,refresh,b,save,demo}){
  <div className="bar"><button onClick={()=>save({drafts:[...drafts,d]})}>Save draft</button><button className="primary" disabled={demo||!d.lines.length} aria-busy={busy} onClick={run}>{bill?'Place COD order':'Calculate total'}</button></div></fieldset></section>
 }
 function Supply({b,save,rows,market}){
+ const [term,find]=useState('')
  const [s,set]=useState({name:'',contact:''})
  const [p,update]=useState({sku:'',qty:1,cost:0,eta:'',tracking:'',supplier:''})
  const [error,warn]=useState('')
@@ -56,7 +57,7 @@ function Supply({b,save,rows,market}){
  <div className="toolrow">{['qty','cost','eta','tracking'].map(k=><label key={k}>{k}<input type={k==='tracking'?'text':k==='eta'?'date':'number'} value={p[k]} onChange={e=>patch({[k]:e.target.type==='number'?Number(e.target.value):e.target.value})}/></label>)}</div>
  <button className="primary" disabled={!p.supplier||!p.sku} onClick={()=>save({purchases:[{...p,id:id(),status:'Ordered',market},...b.purchases]})}>Create purchase order · {markets[market]} {(p.cost*p.qty).toFixed(2)}</button>
  {error&&<p role="alert">{error}</p>}
- {b.purchases.filter(x=>x.market===market).map(x=><div key={x.id} className="box"><strong>PO {x.id.slice(0,8)} · {x.supplier}</strong><p>{x.sku} × {x.qty} · {x.status} · {x.eta} {x.tracking}</p>
+ <input type="search" placeholder="Supplier, SKU, status or tracking" value={term} onChange={e=>find(e.target.value)}/>{b.purchases.filter(x=>x.market===market&&[x.supplier,x.sku,x.status,x.tracking].join(" ").toLowerCase().includes(term.toLowerCase())).map(x=><div key={x.id} className="box"><strong>PO {x.id.slice(0,8)} · {x.supplier}</strong><p>{x.sku} × {x.qty} · {x.status} · {x.eta} {x.tracking}</p>
  {['Ordered','In transit'].includes(x.status)&&<div className="bar">{x.status==='Ordered'&&<button onClick={()=>change(x,'In transit')}>Mark in transit</button>}<button onClick={()=>change(x,'Received')}>Receive stock</button><button className="danger" onClick={()=>change(x,'Cancelled')}>Cancel</button></div>}</div>)}</section></>
 }
 export function Parts({o,api,done,disabled,owner}){
@@ -75,16 +76,18 @@ export function Parts({o,api,done,disabled,owner}){
 }
 
 function Performance({api,market,demo,b,cfg,commit}){
+ const [month,choose]=useState(''),[term,find]=useState('')
  const [data,load]=useState(null),[err,warn]=useState('')
  useEffect(()=>{if(!demo)api('orders?view=business').then(load).catch(e=>warn(e.message))},[])
  if(!data)return <p>{demo?'Available on live orders':err||'Calculating…'}</p>
  return <section className="box toolkit"><h2>Delivered orders · {markets[market]}</h2><p>Gross profit excludes shipping and VAT. Missing unit costs or partial returns hide profit for that month.</p>
+ <div className="toolrow"><label>Reporting month<input type="month" value={month} onChange={e=>choose(e.target.value)}/></label><button onClick={()=>choose('')}>All months</button></div>
  <div className="scroll"><table><thead><tr>{['Month','Orders','Sales','VAT','Cost','Gross profit','Average order'].map(k=><th key={k}>{k}</th>)}</tr></thead>
- <tbody>{data.resultRows.filter(x=>x.market===market).map(x=><tr key={x.period}>{[x.period,x.orders,x.sales,x.tax,x.incomplete?'—':x.cost,x.incomplete?'—':(+x.sales-x.tax-x.shipping-x.cost).toFixed(3),(x.sales/x.orders).toFixed(3)].map((n,i)=><td key={i}>{n}</td>)}</tr>)}</tbody></table></div>
+ <tbody>{data.resultRows.filter(x=>x.market===market&&(!month||x.period===month)).map(x=><tr key={x.period}>{[x.period,x.orders,x.sales,x.tax,x.incomplete?'—':x.cost,x.incomplete?'—':(+x.sales-x.tax-x.shipping-x.cost).toFixed(3),(x.sales/x.orders).toFixed(3)].map((n,i)=><td key={i}>{n}</td>)}</tr>)}</tbody></table></div>
  {!data.resultRows.some(x=>x.market===market)&&<p>No delivered orders yet.</p>}
- <h2>Gift balances</h2>{cfg.deals.filter(d=>d.market===market&&d.credit).map(d=><p key={d.code}>{d.code} · {Math.max(0,d.value-Number(data.spent.find(s=>s.market===market&&s.code===d.code)?.used||0)).toFixed(3)}</p>)}
+ <input type="search" value={term} onChange={e=>find(e.target.value)} placeholder="Gift code or reward email"/><h2>Gift balances</h2>{cfg.deals.filter(d=>d.market===market&&d.credit&&d.code.toLowerCase().includes(term.toLowerCase())).map(d=><p key={d.code}>{d.code} · {Math.max(0,d.value-Number(data.spent.find(s=>s.market===market&&s.code===d.code)?.used||0)).toFixed(3)}</p>)}
  <h2>Earned points</h2><p>Delivered orders only. Returns excluded. Up to 1,000 balances.</p>
- {data.rewards.filter(x=>x.market===market).map(x=><Redeem key={x.email} {...{x,b,cfg,commit,market}}/>)}</section>
+ {data.rewards.filter(x=>x.market===market&&x.email.toLowerCase().includes(term.toLowerCase())).map(x=><Redeem key={x.email} {...{x,b,cfg,commit,market}}/>)}</section>
 }
 function Rules({b,market,save}){
  const [t,change]=useState(b.tax[market]||{rate:0,included:true,number:''}),[v,set]=useState(b)
@@ -113,7 +116,7 @@ function Redeem({x,b,cfg,commit,market}){
  <label>Credit value<input type="number" value={value} onChange={e=>change(+e.target.value)}/></label>
  <button disabled={!Number.isInteger(points)||points<1||points>available||value<=0} onClick={issue}>Convert points</button></div></details>
 }
-function CampaignDesk({b,save,market,cfg,commit}){
+function CampaignDesk({analytics,b,save,market,cfg,commit}){
  const [credit,multi]=useState(false)
  const [pixels,edit]=useState(b.pixels)
  const [template,set]=useState(b.template),[code,generate]=useState(()=>id().replaceAll('-','').slice(0,24).toUpperCase()),[value,amount]=useState(0)
@@ -123,23 +126,23 @@ function CampaignDesk({b,save,market,cfg,commit}){
  <label>Code<input value={code} readOnly/></label><label>Value · {markets[market]}<input type="number" min={0} value={value} onChange={e=>amount(+e.target.value)}/></label>
  <button disabled={value<=0} onClick={()=>commit({...cfg,deals:[...cfg.deals,{type:'Fixed',market,value,code,credit,min:credit?0:value,limit:credit?0:1,enabled:true}]})}>Issue voucher</button>
  {cfg.deals.filter(d=>d.market===market&&d.credit).map(d=><p key={d.code}>{d.code} · Original value {d.value} · {d.enabled?'Enabled':'Disabled'}</p>)}
- <h2>Conversion tracking</h2><p>Use public IDs only. Save empty values to disconnect. Store visitors must opt in before tags load.</p>
+ {analytics&&<><h2>Conversion tracking</h2><p>Use public IDs only. Save empty values to disconnect. Store visitors must opt in before tags load.</p>
  {['google','meta','tiktok'].map((k,i)=><label key={k}>{['Google Analytics measurement ID','Meta Pixel ID','TikTok Pixel ID'][i]}<input value={pixels[k]||''} onChange={e=>edit({...pixels,[k]:e.target.value.trim()})}/></label>)}
- <button onClick={()=>save({pixels})}>Save tracking IDs</button>
+ <button onClick={()=>save({pixels})}>Save tracking IDs</button></>}
  <h2>Follow-up email template</h2><p>Use {'{name}'} and {'{store}'}. Open a customer profile to prepare the message for review.</p>
  <textarea maxLength={2000} value={template} onChange={e=>set(e.target.value)}/><button onClick={()=>save({template})}>Save template</button>
  </section>
 }
-export function Business({rows,cfg,commit,market,api,refresh,demo,tab,setTab}){
+export function Business({analytics,rows,cfg,commit,market,api,refresh,demo,tab,setTab}){
  const b=cfg.business,save=(updates,items=rows)=>commit({...cfg,business:{...b,...updates}},items)
  const low=rows.filter(p=>p.prices[market]?.stock<=b.low&&p.status==='Active')
  const open=b.purchases.filter(p=>p.market===market&&['Ordered','In transit'].includes(p.status))
- return <div className="stack"><div className="bar">{['Alerts','Purchasing','Manual orders','Reports','Rewards','Tax & invoices','Backups'].map(k=><button key={k} className={tab===k?'primary':''} onClick={()=>setTab(k)}>{k}</button>)}</div>
+ return <div className="stack"><div className="bar">{['Alerts','Purchasing','Manual orders','Reports','Rewards','Tax & invoices','Backups'].filter(k=>k!=='Reports'||analytics).map(k=><button key={k} className={tab===k?'primary':''} onClick={()=>setTab(k)}>{k}</button>)}</div>
  {tab==='Alerts'?<section className="box toolkit"><h2>Notification center · {market}</h2>
  <p>{low.length} low stock · {open.length} open purchases · {b.drafts.filter(d=>d.market===market).length} draft orders</p>
  {low.map(r=><div key={r.sku} className="line">{r.title} · {r.sku}<b>{r.prices[market].stock} left</b></div>)}
  {open.map(p=><div key={p.id} className="line">{p.sku} · {p.status} · {p.supplier}<b>{p.eta&&p.eta<new Date().toISOString().slice(0,10)?'Overdue ':''}{p.eta}</b></div>)}</section>
- :tab==='Purchasing'?<Supply {...{b,save,rows,market}}/>:tab==='Manual orders'?<Manual {...{rows,market,api,refresh,b,save,demo}}/>:tab==='Reports'?<Performance {...{api,market,demo,b,cfg,commit}}/>:tab==='Rewards'?<CampaignDesk {...{b,save,market,cfg,commit}}/>:tab==='Backups'?<Backups/>:<Rules {...{b,market,save}}/>}</div>
+ :tab==='Purchasing'?<Supply {...{b,save,rows,market}}/>:tab==='Manual orders'?<Manual {...{rows,market,api,refresh,b,save,demo}}/>:tab==='Reports'&&analytics?<Performance {...{api,market,demo,b,cfg,commit}}/>:tab==='Rewards'?<CampaignDesk {...{analytics,b,save,market,cfg,commit}}/>:tab==='Backups'?<Backups/>:<Rules {...{b,market,save}}/>}</div>
 }
 const archive='icm-backups-v1'
 function db(){

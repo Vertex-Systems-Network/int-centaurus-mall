@@ -1,3 +1,4 @@
+import {Visitors} from './Marketplace'
 import {Connections} from './Connections'
 import {Business,snapshot} from './Business'
 import {Pricing,Specifications,Rules,Locations} from './Advanced'
@@ -38,9 +39,10 @@ export default screen((props,{emit,expose,onMounted,onBeforeUnmount,watch,watchE
 
 
 const businessTab=ref('Alerts'),actions=ref([])
-const nav={Home:LayoutDashboard,Business:Boxes,Integrations:Workflow,Storefront:PanelLeft,Orders:ShoppingBag,Analytics:ChartColumn,Products:Package,Collections:Layers,Inventory:Boxes,Customers:Users,Discounts:TicketPercent,Media:Image,Markets:Globe,Marketing:Megaphone,Team:Shield,Settings}
+const nav={Home:LayoutDashboard,Business:Boxes,Marketplace:Workflow,Visitors:Users,Storefront:PanelLeft,Orders:ShoppingBag,Analytics:ChartColumn,Products:Package,Collections:Layers,Inventory:Boxes,Customers:Users,Discounts:TicketPercent,Media:Image,Markets:Globe,Marketing:Megaphone,Team:Shield,Settings}
 const role=ref('Owner'),report=ref<any[]>([])
-const allowed=computed(()=>role.value==='Owner'?nav:{Orders:ShoppingBag,Customers:Users,Analytics:ChartColumn})
+const features=ref<any>({}),facet=ref(''),salesMarket=ref(''),salesStatus=ref('')
+const allowed=computed(()=>Object.fromEntries(Object.entries(role.value==='Owner'?nav:{Orders:ShoppingBag,Customers:Users,Analytics:ChartColumn}).filter(([k])=>k==='Analytics'?features.value.analytics:k==='Visitors'?features.value.visitors:true)))
 const codes=Object.keys(markets),countries={AE:'United Arab Emirates',SA:'Saudi Arabia',QA:'Qatar',KW:'Kuwait',BH:'Bahrain',OM:'Oman'}
 const txt=ref(''),logged=ref(false),busy=ref(false),error=ref(''),notice=ref(''),menu=ref(false),page=ref('Home'),market=ref('AE'),query=ref(''),filter=ref(''),selected=ref<string[]>([]),rows=ref<any[]>([]),config=ref<any>(settings()),orders=ref<any[]>([]),rev=ref(0),draft=ref<any>(null),idx=ref(-1),images=ref(''),tags=ref(''),group=ref(''),groupName=ref(''),members=ref<string[]>([]),stock=ref<any>({}),file=ref(),mode=ref('Merge'),summary=ref(''),editing=ref(false),offset=ref(0),bulk=ref('Draft'),focused=ref<any>(null),pageNo=ref(0),drive=ref<any>(null),upload=ref(),signal=ref(''),mediaTarget=ref(0)
 const origin=location.origin,copy=(x:any)=>JSON.parse(JSON.stringify(x)),uniq=(a:any[])=>[...new Set(a.filter(Boolean))],lower=(s:any)=>String(s||'').toLowerCase()
@@ -85,6 +87,7 @@ async function task(fn:Function){
 const coupons=ref<any[]>([]),totals=ref<any[]>([])
 async function load(){
  const [d,o]=await Promise.all([role.value==='Owner'?api('catalog'):{rev:0,rows:[],config:{}},api('orders?view=summary')])
+ features.value=o.features||{};if(!features.value.analytics&&businessTab.value==='Reports')businessTab.value='Alerts';if(['Analytics','Visitors'].includes(page.value)&&!allowed.value[page.value])open(role.value==='Owner'?'Home':'Orders')
  report.value=o.campaigns||[]
  if(role.value==='Owner'&&!demo.value)snapshot(d.rows,d.rev)
  rows.value=d.rows;rev.value=d.rev;config.value=settings(d.config);syncMarket();initialConfig=JSON.stringify(config.value);coupons.value=o.coupons;totals.value=o.totals;orders.value=o.recent;stock.value={};focused.value=null;selected.value=[]
@@ -154,7 +157,7 @@ function useView(v:any){
  open(page.value)
  market.value=v.market
  if(!demo.value)sessionStorage.setItem('store-market',v.market)
- query.value=v.q;filter.value=v.status;columns.value=[...v.columns];level.value=v.level;size.value=v.size;sort.value=v.sort
+ facet.value=v.category||"";query.value=v.q;filter.value=v.status;columns.value=[...v.columns];level.value=v.level;size.value=v.size;sort.value=v.sort
 }
 function storeView(remove?:any){
  if(dirty.value||busy.value)return
@@ -163,7 +166,7 @@ function storeView(remove?:any){
  const same=(v:any)=>v.scope===page.value&&v.name===name
  if(config.value.views.some(same)&&!confirm((remove?L('Delete'):L('Replace'))+' '+name+'?'))return
  const list=config.value.views.filter((v:any)=>!same(v))
- const v={name,scope:page.value,market:market.value,status:filter.value,q:query.value,level:level.value,size:size.value,columns:[...columns.value],sort:sort.value}
+ const v={name,category:facet.value,scope:page.value,market:market.value,status:filter.value,q:query.value,level:level.value,size:size.value,columns:[...columns.value],sort:sort.value}
  if(!remove)list.push(v)
  write(rows.value,page.value,{...config.value,views:list},'Saved to Neon',v)
 }
@@ -171,7 +174,7 @@ const filtered=computed(()=>{
  const price=(r:any)=>r.prices[market.value]
  const result=rows.value.filter(r=>{
  const n=price(r)?.stock
- return (!filter.value||filter.value===r.status)&&lower([r.title,r.sku,r.arabic,r.brand,r.category,r.kind,r.barcode,r.variant,...r.collections||[],...r.tags||[]].join(' ')).includes(lower(query.value))&&(page.value!=='Inventory'||price(r))&&(level.value==='All'||(level.value==='Sold out'?n===0:level.value==='In stock'?n>0:n<=(config.value.theme?.low??5)))
+ return (!facet.value||facet.value===r.category)&&(!filter.value||filter.value===r.status)&&lower([r.title,r.sku,r.arabic,r.brand,r.category,r.kind,r.barcode,r.variant,...r.collections||[],...r.tags||[]].join(' ')).includes(lower(query.value))&&(page.value!=='Inventory'||price(r))&&(level.value==='All'||(level.value==='Sold out'?n===0:level.value==='In stock'?n>0:n<=(config.value.theme?.low??5)))
  })
  if(sort.value==='Default')return result
  if(sort.value==='Title')return result.sort((a,b)=>a.title.localeCompare(b.title))
@@ -186,11 +189,11 @@ const dirty=computed(()=>!!(draft.value&&options.value.some(x=>x.trim()))||desig
 function clean(){return !busy.value&&(!dirty.value||confirm(L('Discard unsaved changes?')))}
 window.onbeforeunload=e=>{if(logged.value&&dirty.value){e.preventDefault();e.returnValue=true}}
 function open(p:string){
- excluded.value=[];options.value=['',''];adjust.value=null;columns.value=[...choices];level.value='All';size.value=25;sort.value='Default'
+ facet.value="";excluded.value=[];options.value=['',''];adjust.value=null;columns.value=[...choices];level.value='All';size.value=25;sort.value='Default'
 
  if(logged.value&&!demo.value)sessionStorage.setItem('store-section',p);page.value=p;menu.value=false;query.value='';filter.value='';draft.value=null;focused.value=null;editing.value=false;selected.value=[];stock.value={};pageNo.value=0;error.value='';scrollTo(0,0)
 }
-function go(p:string){if(role.value!=='Owner'&&!Object.hasOwn(allowed.value,p))return;if(!clean())return;if(p==='Channels'){settingsTab.value='Channels';p='Settings'}designDirty.value=false;config.value=JSON.parse(initialConfig);open(p);offset.value=0;task(reloadData)}
+function go(p:string){if(['Analytics','Visitors'].includes(p)&&!allowed.value[p])return;if(role.value!=='Owner'&&!Object.hasOwn(allowed.value,p))return;if(!clean())return;if(p==='Channels'){settingsTab.value='Channels';p='Settings'}designDirty.value=false;config.value=JSON.parse(initialConfig);open(p);offset.value=0;task(reloadData)}
 function refresh(){if(clean()){designDirty.value=false;open(page.value);task(reloadData)}}
 function changeMarket(e:any){if(!clean()){e.target.value=market.value;return}designDirty.value=false;market.value=e.target.value;if(!demo.value)sessionStorage.setItem('store-market',market.value);config.value=JSON.parse(initialConfig);open(page.value)}
 function write(next:any[],to='Products',conf=config.value,message='Saved to Neon',view?:any){task(async()=>{
@@ -332,7 +335,7 @@ function disconnectDrive(){
  })
 }
 const channelData=computed(()=>({ar:isAr.value,id:config.value.driveClient,connected:!!drive.value,demo:demo.value,busy:busy.value,origin,connect:driveConnect,disconnect:disconnectDrive,onId:(id:string)=>{config.value.driveClient=id}}))
-const discountData=computed(()=>({ar:isAr.value,initial:copy(config.value.deals),market:market.value,active:[...config.value.activeMarkets],products:rows.value,report:coupons.value,update:(deals:any[])=>{config.value.deals=copy(deals)},money}))
+const discountData=computed(()=>({analytics:features.value.analytics,ar:isAr.value,initial:copy(config.value.deals),market:market.value,active:[...config.value.activeMarkets],products:rows.value,report:coupons.value,update:(deals:any[])=>{config.value.deals=copy(deals)},money}))
 function driveConnect(){
  if(drive.value)return
  if(demo.value)return
@@ -557,7 +560,7 @@ return function draw() {
               saveSettings($event);
             }}>{L('Save changes')}</button> : null}</div></div>{error.value ? <div role="alert" className={classes("error")}>{L(error.value)}<button onClick={($event: any) => {
             error.value = '';
-          }}>×</button></div> : null}{notice.value ? <div className={classes("notice")}>{L(notice.value)}</div> : null}{reloading.value ? <div role="status" aria-label={L('Loading')} className={classes("stack")}>{page.value === 'Home' ? <div className={classes("stats")}>{each(4, i => <div className={classes("bones box")}><i /><i className={classes("sk-heading")} /></div>)}</div> : null}{['Settings', 'Discounts', 'Markets'].includes(page.value) ? <div className={classes("split")}>{each(2, n => <div className={classes("bones box")}><i className={classes("sk-heading")} />{each(3, j => <React.Fragment><i /><i className={classes("sk-field")} /></React.Fragment>)}<i className={classes("sk-button")} /></div>)}</div> : <div className={classes("bones box")}><i className={classes("sk-heading")} /><i className={classes("sk-field")} />{each(6, n => <div className={classes("sk-row")}><i className={classes("sk-icon")} /><i /><i /><i className={classes("sk-button")} /></div>)}</div>}</div> : <fieldset disabled={busy.value}>{page.value==='Integrations'?<Connections onRevision={n=>rev.value=n} key={market.value} rev={rev.value} market={market.value} refresh={refresh} demo={demo.value} api={api}/>:page.value==='Business'?<Business key={market.value+'-'+rev.value} tab={businessTab.value} setTab={k=>businessTab.value=k} market={market.value} cfg={copy(config.value)} rows={copy(rows.value)} demo={demo.value} api={api} refresh={refresh} commit={(cfg,items=rows.value)=>write(items,'Business',cfg)}/>:page.value === 'Storefront' ? <Designer key={designerVersion.value} config={config.value} rows={rows.value} market={market.value} ar={isAr.value} onCommit={(cfg, action) => write(rows.value, 'Storefront', cfg, action === 'draft' ? 'Draft saved' : 'Storefront published')} onChanged={($event: any) => {
+          }}>×</button></div> : null}{notice.value ? <div className={classes("notice")}>{L(notice.value)}</div> : null}{reloading.value ? <div role="status" aria-label={L('Loading')} className={classes("stack")}>{page.value === 'Home' ? <div className={classes("stats")}>{each(4, i => <div className={classes("bones box")}><i /><i className={classes("sk-heading")} /></div>)}</div> : null}{['Settings', 'Discounts', 'Markets'].includes(page.value) ? <div className={classes("split")}>{each(2, n => <div className={classes("bones box")}><i className={classes("sk-heading")} />{each(3, j => <React.Fragment><i /><i className={classes("sk-field")} /></React.Fragment>)}<i className={classes("sk-button")} /></div>)}</div> : <div className={classes("bones box")}><i className={classes("sk-heading")} /><i className={classes("sk-field")} />{each(6, n => <div className={classes("sk-row")}><i className={classes("sk-icon")} /><i /><i /><i className={classes("sk-button")} /></div>)}</div>}</div> : <fieldset disabled={busy.value}>{page.value==='Visitors'&&features.value.visitors?<Visitors api={api}/>:page.value==='Marketplace'?<Connections go={go} onFeatures={s=>features.value=s} onRevision={n=>rev.value=n} key={market.value} rev={rev.value} market={market.value} refresh={refresh} demo={demo.value} api={api}/>:page.value==='Business'?<Business analytics={features.value.analytics} key={market.value+'-'+rev.value} tab={businessTab.value} setTab={k=>businessTab.value=k} market={market.value} cfg={copy(config.value)} rows={copy(rows.value)} demo={demo.value} api={api} refresh={refresh} commit={(cfg,items=rows.value)=>write(items,'Business',cfg)}/>:page.value === 'Storefront' ? <Designer key={designerVersion.value} config={config.value} rows={rows.value} market={market.value} ar={isAr.value} onCommit={(cfg, action) => write(rows.value, 'Storefront', cfg, action === 'draft' ? 'Draft saved' : 'Storefront published')} onChanged={($event: any) => {
             designDirty.value = $event;
           }} /> : page.value === 'Home' ? <React.Fragment><div className={classes("stats")}>{each([['Active SKUs', active.value.length, 'Products'], ['Available units', units.value, 'Inventory'], ['Low or sold out', low.value.length, 'Inventory'], ['Pending orders', pending.value, 'Orders']], x => <button onClick={($event: any) => {
                 go(String(x[2]));
@@ -662,7 +665,7 @@ return function draw() {
                   "width": "auto"
                 })} onValueChange={($event: any) => {
                   level.value = $event;
-                }} /><UiSelect aria-label="Sort" value={sort.value ?? ""} items={['Default', 'Title', 'Stock ↑', 'Stock ↓', 'Price ↑', 'Price ↓'].map(value => ({
+                }} /><UiSelect aria-label="Category filter" value={facet.value} items={[{value:'',label:'All categories'},...uniq(rows.value.map(r=>r.category))]} onValueChange={v=>{facet.value=v;pageNo.value=0}}/><UiSelect aria-label="Sort"  value={sort.value ?? ""} items={['Default', 'Title', 'Stock ↑', 'Stock ↓', 'Price ↑', 'Price ↓'].map(value => ({
                   value,
                   label: L(value)
                 }))} style={Object.assign({}, {
@@ -756,7 +759,7 @@ return function draw() {
                   saveGroup(true);
                 }}>{L('Remove collection')}</button> : null}</div></React.Fragment> : <React.Fragment><button disabled={!rows.value.length} onClick={($event: any) => {
                 groupEdit();
-              }}><Plus />{L('Create collection')}</button>{!rows.value.length ? <p>{L('Add products to start a collection.')}</p> : null}{each(collections.value, n => <button className={classes("line")} onClick={($event: any) => {
+              }}><Plus />{L('Create collection')}</button>{!rows.value.length ? <p>{L('Add products to start a collection.')}</p> : null}<input type="search" placeholder="Search collections" value={query.value} onChange={e=>query.value=e.target.value}/>{each(collections.value.filter(n=>lower(n).includes(lower(query.value))), n => <button className={classes("line")} onClick={($event: any) => {
                 groupEdit(n);
               }}>{n}<b>{rows.value.filter(r => r.collections?.includes(n)).length}{isAr.value ? 'منتج' : 'SKUs'}</b><ChevronRight /></button>)}</React.Fragment>}</section> : page.value === 'Media' ? <MediaPicker ref={el => {
             mediaPage.value = el;
@@ -776,7 +779,7 @@ return function draw() {
             designDirty.value = $event;
           }} onRefresh={($event: any) => {
             go(page.value);
-          }} /> : page.value === 'Analytics' ? <section className={classes("stack")}><div className={classes("box")}><h2>{isAr.value ? 'تحليل الطلبات' : 'Order analytics'}</h2><p>{isAr.value ? 'كل الفترات حسب السوق وحالة الطلب. القيم تشمل الشحن والخصومات.' : 'All time by market and status. Order values include shipping and discounts.'}</p></div><div className={classes("split")}>{each(codes, m => <section className={classes("box")}><small>{L(countries[m])}</small><h2>{money(totals.value.find(x => x.market === m && x.status === 'Delivered')?.amount || 0, m)}</h2><p>{isAr.value ? 'قيمة الطلبات المسلّمة' : 'Delivered order value'}</p>{each(totals.value.filter(x => x.market === m), x => <div className={classes("line")}><span>{L(x.status)} · {x.n}</span><b>{money(x.amount, m)}</b></div>)}</section>)}</div></section> : page.value==='Team'?<Team permissions={config.value.business.permissions} save={permissions=>write(rows.value,'Team',{...config.value,business:{...config.value.business,permissions}})} api={api} demo={demo.value} ar={isAr.value}/>:page.value==='Marketing'?<><section className="box"><h2>Customer follow-up</h2><label>Days since last order<input type="number" min={1} max={730} value={config.value.followDays} onChange={e=>config.value.followDays=Number(e.target.value)}/></label><p>Customers → Follow-up due automatically lists inactive customers. No messages are sent.</p></section><Campaigns key={rev.value+'-'+market.value} ar={isAr.value} initial={copy(config.value.campaigns)} active={config.value.activeMarkets} market={market.value} update={next=>config.value.campaigns=copy(next)} report={report.value} money={money}/></>:page.value === 'Discounts' ? <ReactPanel panel="discounts" key={rev.value + '-' + market.value} data={discountData.value} /> : page.value === 'Settings' ? <TabsRoot value={settingsTab.value ?? ""} orientation="vertical" dir={isAr.value ? 'rtl' : 'ltr'} activationMode="manual" className={classes("settingsShell")} onValueChange={($event: any) => {
+          }} /> : page.value === 'Analytics' && features.value.analytics ? <section className={classes("stack")}><div className={classes("box")}><h2>{isAr.value ? 'تحليل الطلبات' : 'Order analytics'}</h2><div className="toolrow"><UiSelect items={[{value:'',label:'All markets'},...codes]} value={salesMarket.value} onValueChange={v=>salesMarket.value=v}/><UiSelect items={[{value:'',label:'All statuses'},...uniq(totals.value.map(x=>x.status))]} value={salesStatus.value} onValueChange={v=>salesStatus.value=v}/></div><p>{isAr.value ? 'كل الفترات حسب السوق وحالة الطلب. القيم تشمل الشحن والخصومات.' : 'All time by market and status. Order values include shipping and discounts.'}</p></div><div className={classes("split")}>{each(codes.filter(m=>!salesMarket.value||salesMarket.value===m), m => <section className={classes("box")}><small>{L(countries[m])}</small><h2>{money(totals.value.find(x => x.market === m && x.status === 'Delivered')?.amount || 0, m)}</h2><p>{isAr.value ? 'قيمة الطلبات المسلّمة' : 'Delivered order value'}</p>{each(totals.value.filter(x => x.market === m&&(!salesStatus.value||x.status===salesStatus.value)), x => <div className={classes("line")}><span>{L(x.status)} · {x.n}</span><b>{money(x.amount, m)}</b></div>)}</section>)}</div></section> : page.value==='Team'?<Team permissions={config.value.business.permissions} save={permissions=>write(rows.value,'Team',{...config.value,business:{...config.value.business,permissions}})} api={api} demo={demo.value} ar={isAr.value}/>:page.value==='Marketing'?<><section className="box"><h2>Customer follow-up</h2><label>Days since last order<input type="number" min={1} max={730} value={config.value.followDays} onChange={e=>config.value.followDays=Number(e.target.value)}/></label><p>Customers → Follow-up due automatically lists inactive customers. No messages are sent.</p></section><Campaigns analytics={features.value.analytics} key={rev.value+'-'+market.value} ar={isAr.value} initial={copy(config.value.campaigns)} active={config.value.activeMarkets} market={market.value} update={next=>config.value.campaigns=copy(next)} report={report.value} money={money}/></>:page.value === 'Discounts' ? <ReactPanel panel="discounts" key={rev.value + '-' + market.value} data={discountData.value} /> : page.value === 'Settings' ? <TabsRoot value={settingsTab.value ?? ""} orientation="vertical" dir={isAr.value ? 'rtl' : 'ltr'} activationMode="manual" className={classes("settingsShell")} onValueChange={($event: any) => {
             settingsTab.value = $event;
           }}><TabsList aria-label="Settings" className={classes("settingsSide")}>{each(settingsTabs, (label, i) => <TabsTrigger value={label} key={label}><Dynamic as={[Store, Users, Workflow, Globe, Boxes, Settings, Layers][i]} />{isAr.value ? ['هوية المتجر', 'خدمة العملاء', 'القنوات', 'التواصل الاجتماعي', 'خلاصات المخزون', 'البنية التحتية', 'دليل الإعداد'][i] : label}</TabsTrigger>)}</TabsList><TabsContent value={settingsTabs[0]} className={classes("settingsPanel")}><section className={classes("box")}><h2>{L('Store identity')}</h2><label>{L('Store name')}<input value={config.value.name ?? ""} onChange={($event: any) => {
                     config.value.name = $event.target.value;

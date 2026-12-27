@@ -8,19 +8,40 @@ crypto.subtle.timingSafeEqual=timingSafeEqual
 const db=new PGlite()
 await db.exec(readFileSync('schema.sql','utf8'))
 const sql=async (parts,...params)=>(await db.query(parts.reduce((s,x,i)=>s+'$'+i+x),params)).rows
-const map=new Map(),store={
- put:async(k,v)=>map.set(k,v),delete:async k=>map.delete(k),
+const meta=new Map(),map=new Map(),store={
+ put:async(k,v,o)=>{meta.set(k,o);map.set(k,v)},delete:async k=>map.delete(k),
  get:async(k,type)=>type==='json'?JSON.parse(map.get(k)||'null'):map.get(k)??null,
- list:async({prefix})=>({keys:[...map.keys()].filter(x=>x.startsWith(prefix)).map(name=>({name}))})
+ list:async({prefix})=>({keys:[...map.keys()].filter(x=>x.startsWith(prefix)).map(name=>({name,metadata:meta.get(name)?.metadata}))})
 }
 const env={...Object.fromEntries(Object.values(requirements).flat().map(k=>[k,'test'])),ADMIN_KEY:'X'.repeat(40),ICM_VAULT:store,SHIP_FROM_JSON:'{}',SELLER_JSON:'{"name":"Sample & Sons","country":"AE","address":"Test"}' ,EINVOICE_ENDPOINT:'https://example.org/submit',TIKTOK_SKUS_JSON:'{"AE":{"QA":{"product":"1","sku":"2","warehouse":"3"}}}'}
 const product={arabic:'',variant:'',arDescription:'',sku:'QA',title:'Test',prices:{AE:{stock:8,price:20,sale:null}},status:'Active',image:'https://example.org/p.png',description:'QA',category:'Test',brand:'Brand'}
-const config={name:'QA',email:'test@example.org',privacy:'https://example.org/p',returns:'https://example.org/r',shippingPolicy:'https://example.org/s',shipping:{AE:0}}
+const config={_connections:Object.fromEntries(['payments','mail','meta','google','invoice','tiktok'].map(id=>[id,{enabled:true}])),name:'QA',email:'test@example.org',privacy:'https://example.org/p',returns:'https://example.org/r',shippingPolicy:'https://example.org/s',shipping:{AE:0}}
 await sql`UPDATE icm_catalog SET items=${JSON.stringify([product])}::jsonb,config=${JSON.stringify(config)}::jsonb`
 const origin='https://example.org'
 const run=(path,body,extra={},owner=true)=>integration(new Request(origin+'/api/integrations/'+path,{method:body?'POST':'GET',body:body?JSON.stringify(body):undefined,headers:{origin,'content-type':'application/json',...(owner?{Authorization:'Bearer '+env.ADMIN_KEY}:{}),...extra}}),env,sql)
 const check=async(body)=>{const r=await run('manage',body),data=await r.json();assert.equal(r.status,200,JSON.stringify(data));return data}
 assert.equal((await run('status',null,{},false)).status,403)
+const toggle=(provider,mode,extra={})=>check({action:'configure',provider,mode,...extra})
+await toggle('meta','update')
+assert.equal((await (await run('status')).json()).connections.meta.version,2)
+const event={user:crypto.randomUUID(),session:crypto.randomUUID(),event:'custom_guide',market:'AE',device:'Mobile',source:'Direct',consent:true,email:'not-collected'}
+const hit=data=>run('event',data,{'sec-fetch-site':'same-origin','content-length':String(JSON.stringify(data).length)},false)
+assert.equal((await hit(event)).status,404)
+await toggle('visitors','install')
+await toggle('visitors','enable')
+assert.equal((await hit(event)).status,400)
+await toggle('visitors','preferences',{events:['custom_guide']})
+assert.equal((await hit({...event,consent:false})).status,400)
+assert.equal((await hit(event)).status,200)
+assert.equal((await run('visits',null,{},false)).status,403)
+const traffic=await (await run('visits')).json()
+assert.equal(traffic.rows.length,1)
+assert.equal(traffic.rows[0].event,'custom_guide')
+assert.ok(!JSON.stringify(traffic).includes('not-collected')&&!JSON.stringify(traffic).includes(event.user))
+await toggle('visitors','disable')
+assert.equal((await hit(event)).status,404)
+assert.equal((await run('visits')).status,404)
+await toggle('visitors','remove')
 let requests=[]
 globalThis.fetch=async (url,opts)=>{
  requests.push(url)
@@ -60,10 +81,13 @@ assert.equal((await run('manage',{action:'configure',mode:'install',provider:'sh
 await configure('install')
 assert.equal(await shipping(),'manual')
 const secrets={SHIPPO_TOKEN:'mock-shippo-token',SHIP_FROM_JSON:JSON.stringify({name:'Test',street1:'Address',city:'Dubai',country:'AE',zip:'00000',phone:'123456789'})}
-await configure('save',secrets)
+assert.equal((await run('manage',{action:'configure',provider:'shippo',mode:'save',values:secrets})).status,400)
+delete env.SHIPPO_TOKEN;delete env.SHIP_FROM_JSON
 assert.equal(await shipping(),'manual')
 assert.equal(requests.length,calls)
 await configure('enable')
+assert.equal(await shipping(),'manual')
+await configure('save',secrets)
 assert.equal(await shipping(),'shippo')
 assert.ok(!(await (await run('status')).text()).includes(secrets.SHIPPO_TOKEN))
 assert.ok(!JSON.stringify(await sql`SELECT config FROM icm_catalog`).includes(secrets.SHIPPO_TOKEN))
@@ -91,6 +115,7 @@ assert.equal([...map.keys()].filter(k=>k.startsWith('services/shippo/')).length,
 await check({action:'configure',mode:'save',provider:'mail',values:{RESEND_API_KEY:'secret-mail',MAIL_FROM:'example@example.org'}})
 assert.ok(!(await (await run('status')).text()).includes('secret-mail'))
 await check({action:'configure',mode:'remove',provider:'mail'})
+for(const mode of ['install','enable'])await check({action:'configure',mode,provider:'mail'})
 console.log('Add-on install, enable, polling, disable, removal and manual fallback passed')
 assert.match((await check({action:'xml',id})).xml,/Sample &#38; Sons/)
 await check({action:'invoice',id})

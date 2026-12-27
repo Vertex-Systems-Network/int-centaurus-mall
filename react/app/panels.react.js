@@ -52,16 +52,17 @@ function Rule({d,active,ar,products,change,remove}){
  <div className="bar"><label className="check"><input type="checkbox" checked={d.enabled} onChange={e=>patch('enabled',e.target.checked)}/>{t('Enabled','مفعّل')}</label><button className="danger" type="button" onClick={remove}>{t('Remove','إزالة')}</button></div>
  </section>
 }
-export function Discounts({ar,initial,market,active,products,report,update,money}){
+export function Discounts({analytics,ar,initial,market,active,products,report,update,money}){
  const t=translate(ar)
+ const [term,find]=useState('')
  const [rules,setRules]=useState(()=>initial.map(d=>({key:crypto.randomUUID(),d})))
  function save(next){setRules(next);update(next.map(x=>x.d))}
- function add(){save([{key:crypto.randomUUID(),d:{code:'',market,type:'Percent',min:0,minQty:1,value:10,start:'',expiry:'',skus:[],enabled:true}},...rules])}
+ function add(){find("");save([{key:crypto.randomUUID(),d:{code:'',market,type:'Percent',min:0,minQty:1,value:10,start:'',expiry:'',skus:[],enabled:true}},...rules])}
  return <div className="stack">
  <section className="box"><div className="bar"><strong>{t('Best automatic offer applies. A manual code replaces it. Dates include the final day in UTC.','رمز واحد لكل طلب. التواريخ شاملة بالتوقيت العالمي.')}</strong><button className="primary" type="button" onClick={add}>+ {t('New discount','خصم جديد')}</button></div>
- <details><summary>{t('Discount performance','أداء الخصومات')} · {report.length}</summary><p>{t('All time, excluding cancellations and returns','باستثناء الإلغاءات والمرتجعات')}</p>
+ {analytics&&<details><summary>{t('Discount performance','أداء الخصومات')} · {report.length}</summary><p>{t('All time, excluding cancellations and returns','باستثناء الإلغاءات والمرتجعات')}</p>
  <div className="scroll"><table><thead><tr>{[t('Code','الرمز'),t('Orders','الطلبات'),t('Discount','الخصم'),t('Order value','قيمة الطلبات')].map(s=><th key={s}>{s}</th>)}</tr></thead>
- <tbody>{report.map(c=><tr key={c.code+c.market}><td>{c.code}</td><td>{c.uses}</td><td>{money(c.discount,c.market)}</td><td>{money(c.value,c.market)}</td></tr>)}</tbody></table></div></details></section>
- {rules.map(({key,d})=><Rule key={key} {...{d,active,ar,products}} change={next=>save(rules.map(x=>x.key===key?{key,d:next}:x))} remove={()=>{if(confirm(t('Remove discount?','إزالة الخصم؟')))save(rules.filter(x=>x.key!==key))}}/>)}
+ <tbody>{report.map(c=><tr key={c.code+c.market}><td>{c.code}</td><td>{c.uses}</td><td>{money(c.discount,c.market)}</td><td>{money(c.value,c.market)}</td></tr>)}</tbody></table></div></details>}</section>
+ <input type="search" placeholder="Discount code, market or type" value={term} onChange={e=>find(e.target.value)}/>{rules.filter(({d})=>[d.code,d.type,d.market].join(" ").toLowerCase().includes(term.toLowerCase())).map(({key,d})=><Rule key={key} {...{d,active,ar,products}} change={next=>save(rules.map(x=>x.key===key?{key,d:next}:x))} remove={()=>{if(confirm(t('Remove discount?','إزالة الخصم؟')))save(rules.filter(x=>x.key!==key))}}/>)}
  </div>
 }

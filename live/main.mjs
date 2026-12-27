@@ -56,6 +56,7 @@ export default {async fetch(request,env){
  if(isFeed)return d.config?.activeMarkets&&!d.config.activeMarkets.includes(url.searchParams.get('market'))?new Response('Inactive market',{status:404}):feed(url,d.items)
  const pref=(request.headers.get('cookie')||'').match(/(?:^|; *)icm_pref=(AE|SA|QA|OM|KW|BH)-(ar|en)(?:;|$)/)
  if(pref){if(!url.searchParams.has('market'))url.searchParams.set('market',pref[1]);if(!url.searchParams.has('lang'))url.searchParams.set('lang',pref[2])}
+ if(!d.config?._connections?.analytics?.enabled&&d.config?.business)d.config.business.pixels={}
  const result=storefront(url,d.items,shop,{...settings(d.config),services:flags(await serviceEnv(sql,env,d.config))})
  const responseHeaders={...headers}
  if(Object.values(d.config?.business?.pixels||{}).some(Boolean)){

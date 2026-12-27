@@ -10,7 +10,7 @@ export function settings(a={}){
  out.views=views.map(v=>{
  const {name,scope,market,status,q,level,size,columns,sort}=v
  if(typeof name!=='string'||!name.trim()||name.length>60||!['Products','Inventory'].includes(scope)||!Object.hasOwn(markets,market)||!['','Draft','Active','Archived'].includes(status)||typeof q!=='string'||q.length>200||!['All','Low stock','Sold out','In stock'].includes(level)||![10,25,50,100].includes(size)||!Array.isArray(columns)||columns.some(c=>!['Status','Price','Stock','Category'].includes(c))||!['Default','Title','Stock ↑','Stock ↓','Price ↑','Price ↓'].includes(sort))throw Error('Invalid catalogue view')
- return {name:name.trim(),scope,market,status,q,level,size,columns:[...new Set(columns)],sort}
+ return {...(v.category?{category:String(v.category).slice(0,200)}:{}),name:name.trim(),scope,market,status,q,level,size,columns:[...new Set(columns)],sort}
  })
  for(const k of ['theme','themeDraft','previousTheme'])if(a[k]!=null)out[k]=design(a[k],k==='theme')
  for(const k of ['name','logo','mark','email','headline','arabicHeadline','driveClient','facebook','instagram','tiktok','youtube','privacy','shippingPolicy','returns','accent']){
@@ -114,7 +114,11 @@ export async function orders(request,sql,action){
  if(!Number.isSafeInteger(start)||start<0)return result({},400)
  const view=params.get('view'),q=(params.get('q')||'').trim(),status=params.get('status')||'',market=params.get('market')||'',email=params.get('email')||''
  if(q.length>300||email.length>300||status&&!Object.hasOwn(stages,status)||market&&!Object.hasOwn(markets,market))return result({},400)
+ const from=params.get('from')||'',to=params.get('to')||''
+ if([from,to].some(x=>x&&(!/^\d{4}-\d\d-\d\d$/.test(x)||!Number.isFinite(Date.parse(x))||new Date(x).toISOString().slice(0,10)!==x||x.startsWith('0000')))||from&&to&&from>to)return result({error:'Invalid date range'},400)
+ const [features]=['business','summary'].includes(view)?await sql`SELECT config#>>'{_connections,analytics,enabled}'='true' AS analytics,config#>>'{_connections,visitors,enabled}'='true' AS visitors FROM icm_catalog WHERE id=1`:[]
  if(view==='business'){
+ if(!features?.analytics)return result({},403)
  const resultRows=await sql`WITH delivered AS (SELECT details AS d,created_at FROM icm_orders WHERE status='Delivered')
  SELECT d->>'market' AS market, to_char(created_at,'YYYY-MM') AS period, count(*)::int AS orders,
  sum((d->>'total')::numeric) AS sales,sum(coalesce((d->>'vat')::numeric,0)) AS tax,
@@ -129,8 +133,8 @@ export async function orders(request,sql,action){
  const totals=await sql`SELECT details->>'market' AS market,status,count(*)::int AS n,sum((details->>'total')::numeric)::text AS amount FROM icm_orders GROUP BY 1,2 ORDER BY 1,2`
  const recent=await sql`SELECT id,created_at,status,details FROM icm_orders ORDER BY created_at DESC,id LIMIT 5`
  const coupons=await sql`SELECT details->>'market' AS market,details->>'code' AS code,count(*)::int AS uses,sum((details->>'discount')::numeric)::text AS discount,sum((details->>'total')::numeric)::text AS value FROM icm_orders WHERE status NOT IN ('Cancelled','Returned') AND coalesce(details->>'code','')<>'' GROUP BY 1,2 ORDER BY 3 DESC,1,2`
- const campaigns=await sql`SELECT details->>'campaign' AS slug,details->>'market' AS market,count(*)::int AS n,sum((details->>'total')::numeric)::text AS amount FROM icm_orders WHERE status NOT IN ('Cancelled','Returned') AND details->>'campaign'<>'' GROUP BY 1,2`
- return result({totals,recent,coupons,campaigns})
+ const campaigns=!features?.analytics?[]:await sql`SELECT details->>'campaign' AS slug,details->>'market' AS market,count(*)::int AS n,sum((details->>'total')::numeric)::text AS amount FROM icm_orders WHERE status NOT IN ('Cancelled','Returned') AND details->>'campaign'<>'' GROUP BY 1,2`
+ return result({totals,recent,coupons,campaigns,features})
  }
  if(view==='Customers'){
  const rows=await sql`WITH buyers AS (
@@ -138,12 +142,12 @@ export async function orders(request,sql,action){
  ), grouped AS (
  SELECT email,(jsonb_agg(buyer ORDER BY created_at DESC,id)->0) AS buyer,count(*)::int AS n,max(created_at) AS last_order FROM buyers
  GROUP BY email HAVING bool_or(strpos(lower(buyer::text),lower(${q}::text))>0))
- SELECT *,count(*) OVER()::int AS matches FROM grouped WHERE (${segment}::text='' OR (${segment}='repeat' AND n>1) OR (${segment}='first' AND n=1) OR (${segment}='due' AND last_order<=now()-make_interval(days=>coalesce((SELECT (config->>'followDays')::int FROM icm_catalog WHERE id=1),30))) OR (${segment}='vip' AND n>=5)) ORDER BY last_order DESC,email LIMIT 50 OFFSET ${start}`
+ SELECT *,count(*) OVER()::int AS matches FROM grouped WHERE (NULLIF(${from},'')::date IS NULL OR last_order>=NULLIF(${from},'')::date) AND (NULLIF(${to},'')::date IS NULL OR last_order<NULLIF(${to},'')::date+1) AND (${segment}::text='' OR (${segment}='repeat' AND n>1) OR (${segment}='first' AND n=1) OR (${segment}='due' AND last_order<=now()-make_interval(days=>coalesce((SELECT (config->>'followDays')::int FROM icm_catalog WHERE id=1),30))) OR (${segment}='vip' AND n>=5)) ORDER BY last_order DESC,email LIMIT 50 OFFSET ${start}`
  return result(rows)
  }
  if(view==='Orders')return result(await sql`SELECT id,created_at,status,details,count(*) OVER()::int AS matches FROM icm_orders
  WHERE (${market}::text='' OR details->>'market'=${market}) AND (${status}::text='' OR status=${status})
- AND (${email}::text='' OR lower(details#>>'{buyer,email}')=lower(${email}))
+ AND (NULLIF(${from},'')::date IS NULL OR created_at>=NULLIF(${from},'')::date) AND (NULLIF(${to},'')::date IS NULL OR created_at<NULLIF(${to},'')::date+1) AND (${email}::text='' OR lower(details#>>'{buyer,email}')=lower(${email}))
  AND strpos(lower(id::text||' '||details::text),lower(${q}::text))>0 ORDER BY created_at DESC,id LIMIT 50 OFFSET ${start}`)
  return result(await sql`SELECT id,created_at,status,details FROM icm_orders ORDER BY created_at DESC,id LIMIT 100 OFFSET ${start}`)
  }

@@ -1,8 +1,10 @@
-import shippo from './shippo.mjs'
+import {shipping,requirements} from './providers.mjs'
+export {shipping}
+const release=2
 import {seal,unseal} from '../vault.mjs'
 
 // Register independently packaged shipping providers here. No credential enables a courier implicitly.
-export const shipping=[shippo]
+
 const addon=id=>shipping.find(p=>p.id===id)
 const scope=(id,ref)=>'services/'+id+'/'+ref
 const configured=(env,fields)=>fields.every(k=>!!env[k])
@@ -12,7 +14,8 @@ export function activeShipping(env){
 }
 export async function serviceEnv(sql,original,config){
  const state=config?config._connections||{}:(await sql`SELECT config->'_connections' AS links FROM icm_catalog WHERE id=1`)[0]?.links||{}
- const env={...original,links:state,unavailable:[]}
+ const env={...original,links:state,unavailable:[],shipDefaults:Object.fromEntries(shipping.flatMap(p=>p.fields.map(k=>[k,original[k]])))}
+ for(const [id,keys] of Object.entries(requirements))if(id!=='backups'&&(!state[id]?.enabled||state[id].ref))for(const k of keys)delete env[k]
  for(const [id,entry] of Object.entries(state)){
  if(!entry?.ref||!entry.enabled||config&&!['payments','mail'].includes(id))continue
  try{
@@ -25,20 +28,31 @@ export async function serviceEnv(sql,original,config){
  return env
 }
 export function publicState(env,requirements){
- return {shipping:activeShipping(env)?.id||'manual',addons:shipping.map(({id,name,fields})=>({id,name,fields})),
+ return {shipping:activeShipping(env)?.id||'manual',addons:shipping.map(({id,name})=>({id,name})),
  connections:Object.fromEntries(Object.entries(requirements).filter(([id])=>id!=='backups').map(([id,fields])=>{
  const link=env.links[id]
- return [id,{fields,saved:!!link?.ref,installed:!!link,enabled:!!link?.enabled,unavailable:env.unavailable.includes(id)}]
+ return [id,{fields:link?.enabled?fields:[],version:link?(link.version||1):0,latest:release,installedAt:link?.installedAt,changedAt:link?.changedAt,changes:link?.changes||0,events:link?.events||[],saved:!!link?.ref,installed:!!link,enabled:!!link?.enabled,unavailable:env.unavailable.includes(id)}]
  }))}
 }
 export async function configure({env,sql,input,requirements,request}){
  const {provider:id,mode}=input
- if(!Object.hasOwn(requirements,id)||id==='backups'||!['install','enable','disable','remove','save'].includes(mode))throw Error('Invalid service')
+ if(!Object.hasOwn(requirements,id)||id==='backups'||!['install','enable','disable','remove','save','update','preferences'].includes(mode))throw Error('Invalid service')
  const fields=requirements[id],p=addon(id),links={...env.links},prev=links[id]
- if(!p&&['install','enable','disable'].includes(mode))throw Error('Invalid action')
+
  const next={...prev,enabled:!!prev?.enabled}
  if(mode==='install'&&prev)throw Error('Already installed')
- if(p&&!prev&&mode!=='install')throw Error('Install this shipping add-on first')
+ if(!prev&&mode!=='install')throw Error('Install this add-on first')
+ const now=new Date().toISOString()
+ if(mode==='update'&&prev.version>=release)throw Error('Already up to date')
+ if(['install','update'].includes(mode)){next.version=release;if(mode==="install")next.installedAt=now}
+ next.changedAt=now;next.changes=(prev?.changes||0)+1
+ if(mode==='preferences'){
+ if(id!=='visitors'||!Array.isArray(input.events)||input.events.length>20||input.events.some(x=>typeof x!=='string'||!/^custom_[a-z0-9_]{1,32}$/.test(x)))throw Error('Use up to 20 names starting with custom_ and lowercase letters, numbers or underscores')
+ next.events=[...new Set(input.events)]
+ }
+ if(mode==='save'&&(!prev.enabled||!fields.length))throw Error('Activate the provider first')
+ if(mode==='enable'&&prev.enabled)throw Error('Already active')
+ if(mode==='enable'&&id==='visitors'&&!env.ICM_VAULT)throw Error('Connect private storage first')
  const kv=env.ICM_VAULT
  if(mode==='save'){
  if(!kv)throw Error('Connect private storage first')
@@ -53,13 +67,14 @@ export async function configure({env,sql,input,requirements,request}){
  }
  if(id==='invoice'&&!/^https:\/\/[^\s]+$/.test(values.EINVOICE_ENDPOINT))throw Error('HTTPS required')
  if(id==='payments'&&!/^sk_(test|live)_/.test(values.STRIPE_SECRET_KEY))throw Error('Use a Stripe secret key')
- if(p)p.validate(values)
+ if(p){p.validate(values);await p.verify(values,request);links.shipping=id;next.activation=crypto.randomUUID();await kv.put('frequent','shipping',{expirationTtl:172800})}
  next.ref=crypto.randomUUID()
- next.enabled=!p
+ next.enabled=true
  await seal(env,scope(id,next.ref),values)
  }
- if(mode==='enable'){
- const values=next.ref&&kv?await unseal(env,scope(id,next.ref)):env
+ if(mode==='enable')next.enabled=true
+ if(mode==='enable'&&p&&(next.ref||configured(env.shipDefaults||{},fields))){
+ const values=next.ref&&kv?await unseal(env,scope(id,next.ref)):env.shipDefaults
  if(!values||!configured(values,fields)||!kv)throw Error('Credentials unavailable. Complete setup or retry after the vault has synchronized.')
  await p.verify(values,request)
  for(const other of shipping)if(links[other.id])links[other.id]={...links[other.id],enabled:false}
@@ -76,5 +91,5 @@ export async function configure({env,sql,input,requirements,request}){
  throw Error('Settings changed. Reload before saving.')
  }
  if(prev?.ref&&(mode==='remove'||mode==='save'))await kv.delete(scope(id,prev.ref))
- return {message:mode==='enable'?p.name+' enabled':mode==='remove'?'Removed from this store':mode==='save'?'Credentials saved':mode==='disable'?'Manual shipping active':'Installed · manual shipping active',rev:row.rev}
+ return {message:mode==='enable'?'Activated':mode==='remove'?'Removed from this store':mode==='save'?'Credentials saved':mode==='disable'?'Disabled':mode==='install'?'Installation complete':mode==='update'?'Updated':'Preferences saved',rev:row.rev}
 }

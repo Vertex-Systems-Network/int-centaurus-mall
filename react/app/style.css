@@ -73,3 +73,15 @@ dialog.mediaBox{width:min(960px,94vw);max-height:90dvh;box-shadow:0 20px 100px #
 .toolkit>*{margin-block:9px}.toolkit summary{cursor:pointer;color:#13583d;font-weight:650}
 .toolrow{display:flex;gap:8px;flex-wrap:wrap;align-items:end}.toolrow>*{flex:1 1 120px;min-width:0}.toolrow button:last-child{flex:0 0 auto}
 @media print{.noPrint{display:none!important}}
+
+.extensions{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr))}
+.extensions article.box{display:flex;flex-direction:column;gap:12px;margin:0;padding:20px;border-radius:16px;border:1px solid #dedfd6;box-shadow:0 3px 12px #123e2b06}
+.extensions article.box:hover{border-color:#b89e69}
+.extensions article.box h2,.extensions article.box p{margin:0}
+.extensions article.box p{flex:1;line-height:1.6;color:#54635b}
+.extensions .bar>svg{color:#135039;background:#eef4ed;border-radius:12px;padding:10px;box-sizing:content-box}
+main fieldset,.stack>*,.toolkit>*{min-inline-size:0}
+main .filters{align-items:end}
+main .filters label{margin:0;min-width:0}
+main meter{accent-color:#164832;max-width:34%}
+@media(max-width:680px){main .filters>*{flex:1 1 145px;min-width:0}main .line{flex-wrap:wrap;gap:8px}main .toolrow button:last-child{max-width:100%;white-space:normal}main .box{padding:14px}main .bar{gap:8px;flex-wrap:wrap}}
