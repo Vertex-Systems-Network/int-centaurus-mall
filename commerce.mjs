@@ -151,10 +151,13 @@ export async function orders(request,sql,action){
  const [state]=await sql`SELECT rev,items,config FROM icm_catalog WHERE id=1`
  const {rev,items}=state
  const stale=()=>result({error:'Data changed. Refresh and retry.'},409)
- if(action==='orders'){
+ if(action==='orders'||action==='expire'){
  const [old]=await sql`SELECT status,details FROM icm_orders WHERE id::text=${input.id}`
  if(!old)return stale()
  const details=old.details
+ if(action==='expire'&&details.payment?.state!=='pending')return stale()
+ if(details.payment&&action!=='expire'&&(details.payment.state!=='paid'||['refund','reprice','amend'].includes(input.action)))return result({error:'Review online payment in Integrations.'},409)
+ if((details.labelPending||details.filing||details.shippo)&&['reprice','amend','address'].includes(input.action))return result({error:'Review shipping label or submitted invoice first'},409)
  if(['ship','receive'].includes(input.action)){
  const shipping=input.action==='ship'
  if(old.status!==(shipping?'Confirmed':'Delivered')||input.version!==(details.version||0))return stale()
@@ -262,6 +265,6 @@ export async function orders(request,sql,action){
  const manual=action==='manual'
  const nextCfg=manual?{...state.config,business:{...state.config.business,drafts:(state.config.business?.drafts||[]).filter(d=>d.id!==input.id)}}:null
  const written=await sql`WITH changed AS (UPDATE icm_catalog SET config=coalesce(${nextCfg?JSON.stringify(nextCfg):null}::jsonb,config),rev=rev+1,items=${JSON.stringify(items)}::jsonb,updated_at=now() WHERE id=1 AND rev=${rev} AND NOT EXISTS(SELECT 1 FROM icm_orders WHERE id=${input.id}::uuid) RETURNING id)
- INSERT INTO icm_orders(id,details) SELECT ${input.id}::uuid,${JSON.stringify({...costed(q,items,state.config||{}),buyer,campaign,manual})}::jsonb FROM changed RETURNING id`
+ INSERT INTO icm_orders(id,details) SELECT ${input.id}::uuid,${JSON.stringify({...costed(q,items,state.config||{}),buyer,campaign,manual,...(action==='online'?{payment:{state:'pending'}}:{})})}::jsonb FROM changed RETURNING id`
  return written.length?result({id:written[0].id}):stale()
 }

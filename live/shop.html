@@ -307,6 +307,11 @@ function startCheckout(){
  let current=null,serial=0
  const send=async(path,data)=>{const r=await fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}),d=await r.json();if(!r.ok)throw Error(d.error||'Please try again.');return d}
  const form=$('orderForm'),place=$('place'),amount=$('amount'),promo=$('promo'),apply=$('apply')
+ if(!preview&&brandInfo.services?.online&&['AE','QA','SA'].includes(market))place.insertAdjacentHTML('beforebegin','<label><input type="checkbox" id="payOnline"> '+t('Pay by card instead of COD','الدفع بالبطاقة بدلاً من الدفع عند الاستلام')+'</label>')
+ if(!preview&&brandInfo.services?.reminders){
+ place.insertAdjacentHTML('beforebegin','<label><input id="reminder" type="checkbox"> '+t('Email me a reminder for this bag if subscribed','أرسل تذكيراً إذا كنت مشتركاً')+'</label>')
+ $('reminder').onchange=()=>{if($('reminder').checked&&form.elements.email.validity.valid)send('integrations/remind',{market,email:form.elements.email.value,consent:true}).catch(()=>{})}
+ }
  if(!opts.showCode){promo.closest('label').hidden=true;apply.hidden=true}
  if(label('orderNote'))place.insertAdjacentHTML('beforebegin','<p class=bodyCopy>'+text('orderNote')+'</p>')
  function invalidate(){serial++;pending(apply,false);amount.classList.remove("loadingAmount");amount.removeAttribute("aria-busy");current=null;place.disabled=true;amount.textContent=t('Apply code to recalculate.','طبّق الرمز لتحديث المبلغ')}
@@ -318,7 +323,7 @@ function startCheckout(){
  }
  promo.oninput=invalidate;apply.onclick=recalc;recalc()
  form.onsubmit=async e=>{e.preventDefault();if(!current||place.disabled)return;place.disabled=true;apply.disabled=true;promo.disabled=true;pending(place,true)
- try{let o=await send('checkout',{...current,id,campaign,buyer:Object.fromEntries(new FormData(form))});conversion('purchase',[...cart],current.total,o.id);cart.clear();refresh();panel.innerHTML='<h2>'+text('received')+'</h2><div class=note>'+t('Order reference','رقم الطلب')+' #'+esc(o.id.slice(0,8))+'<br>'+money(current.total)+'</div><button class=action onclick="location.reload()">'+t('Continue shopping','متابعة التسوق')+'</button>';panel.scrollTop=0}
+ try{let o=await send($('payOnline')?.checked?'integrations/pay':'checkout',{...current,id,campaign,buyer:Object.fromEntries(new FormData(form))});if(o.url){location.assign(o.url);return}conversion('purchase',[...cart],current.total,o.id);cart.clear();refresh();panel.innerHTML='<h2>'+text('received')+'</h2><div class=note>'+t('Order reference','رقم الطلب')+' #'+esc(o.id.slice(0,8))+'<br>'+money(current.total)+'</div><button class=action onclick="location.reload()">'+t('Continue shopping','متابعة التسوق')+'</button>';panel.scrollTop=0}
  catch(e){amount.textContent=e.message;apply.disabled=false;promo.disabled=false;pending(place,false)}
  }
 }
@@ -368,6 +373,27 @@ for(const key of ['facebook','instagram','tiktok','youtube','privacy','shippingP
 siteChrome()
 if(slug!==null)renderPage();else if(sku===null){home();renderLayout()}else{product();decorateProduct()}
 refresh();recovery()
+const paidRef=new URLSearchParams(location.search).get('paid')
+if(paidRef&&/^[a-f0-9-]{36}$/.test(paidRef)){
+ const notice=document.createElement('p');notice.className='note'
+ notice.textContent=t('Payment submitted. Await confirmation for order ','بانتظار تأكيد الدفع للطلب ')+paidRef.slice(0,8)
+ $('main').prepend(notice)
+ const session=new URLSearchParams(location.search).get('session')
+ if(session){
+ history.replaceState(null,'',url())
+ let retries=0
+ const verify=async()=>{try{
+ const response=await fetch('/api/integrations/paid',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:paidRef,session})})
+ const result=await response.json()
+ if(result.confirmed){
+ notice.textContent=t('Payment confirmed · ','تم الدفع · ')+paidRef.slice(0,8)
+ conversion('purchase',result.lines,result.total,paidRef)
+ cart.clear();refresh()
+ }else if(++retries<8)setTimeout(verify,2000)
+ }catch{}}
+ verify()
+ }
+}
 if(preview){
  if(previewBag){const first=items.find(p=>p.stock);if(first)cart.set(first.sku,1);drawer(false)}
  document.addEventListener('click',e=>{if(e.target.closest('a')){e.preventDefault();e.stopImmediatePropagation()}},true)

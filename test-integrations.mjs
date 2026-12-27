@@ -1,0 +1,82 @@
+import {PGlite} from '@electric-sql/pglite'
+import {readFileSync} from 'node:fs'
+import assert from 'node:assert/strict'
+import {timingSafeEqual} from 'node:crypto'
+import {integration,jobs,sync,requirements} from './integrations.mjs'
+import {sign,unseal,archive,review} from './vault.mjs'
+crypto.subtle.timingSafeEqual=timingSafeEqual
+const db=new PGlite()
+await db.exec(readFileSync('schema.sql','utf8'))
+const sql=async (parts,...params)=>(await db.query(parts.reduce((s,x,i)=>s+'$'+i+x),params)).rows
+const map=new Map(),store={
+ put:async(k,v)=>map.set(k,v),delete:async k=>map.delete(k),
+ get:async(k,type)=>type==='json'?JSON.parse(map.get(k)||'null'):map.get(k)??null,
+ list:async({prefix})=>({keys:[...map.keys()].filter(x=>x.startsWith(prefix)).map(name=>({name}))})
+}
+const env={...Object.fromEntries(Object.values(requirements).flat().map(k=>[k,'test'])),ADMIN_KEY:'X'.repeat(40),ICM_VAULT:store,SHIP_FROM_JSON:'{}',SELLER_JSON:'{"name":"Sample & Sons","country":"AE","address":"Test"}' ,EINVOICE_ENDPOINT:'https://example.org/submit',TIKTOK_SKUS_JSON:'{"AE":{"QA":{"product":"1","sku":"2","warehouse":"3"}}}'}
+const product={arabic:'',variant:'',arDescription:'',sku:'QA',title:'Test',prices:{AE:{stock:8,price:20,sale:null}},status:'Active',image:'https://example.org/p.png',description:'QA',category:'Test',brand:'Brand'}
+const config={name:'QA',email:'test@example.org',privacy:'https://example.org/p',returns:'https://example.org/r',shippingPolicy:'https://example.org/s',shipping:{AE:0}}
+await sql`UPDATE icm_catalog SET items=${JSON.stringify([product])}::jsonb,config=${JSON.stringify(config)}::jsonb`
+const origin='https://example.org'
+const run=(path,body,extra={},owner=true)=>integration(new Request(origin+'/api/integrations/'+path,{method:body?'POST':'GET',body:body?JSON.stringify(body):undefined,headers:{origin,'content-type':'application/json',...(owner?{Authorization:'Bearer '+env.ADMIN_KEY}:{}),...extra}}),env,sql)
+const check=async(body)=>{const r=await run('manage',body),data=await r.json();assert.equal(r.status,200,JSON.stringify(data));return data}
+assert.equal((await run('status',null,{},false)).status,403)
+let requests=[]
+globalThis.fetch=async (url,opts)=>{
+ requests.push(url)
+ if(url.includes('checkout/sessions'))return Response.json({id:'cs_test',url:'https://checkout.stripe.com/test'})
+ if(url.includes('stripe.com/v1/refunds'))return Response.json({id:'re_test',status:'succeeded'})
+ if(url.includes('shipments'))return Response.json({rates:[{object_id:'rate',provider:'mock',servicelevel:{name:'plain'},amount:5,currency:'AED'}]})
+ if(url.includes('transactions'))return Response.json({status:'SUCCESS',object_id:'ship',tracking_number:'TRK',label_url:'https://example.org/test'})
+ if(url.includes('googleapis.com/token'))return Response.json({access_token:'test'})
+ if(url.includes('merchantapi'))return Response.json({})
+ if(url.includes('facebook'))return Response.json({handles:['ok']})
+ if(url.includes('tiktok'))return Response.json({code:0})
+ if(url.includes('submit'))return Response.json({status:'queued',reference:'ok'})
+ if(url.includes('resend'))return Response.json({id:'sent'})
+ throw Error('Unknown mock request')
+}
+const id=crypto.randomUUID(),cart={id,total:20,market:'AE',lines:[['QA',1]],buyer:{name:'Example Buyer',email:'buyer@example.org',phone:'+971 12345678',city:'Dubai',address:'Test'}} 
+assert.equal((await run('pay',cart)).status,200)
+assert.equal((await run('pay',cart)).status,409)
+const ev={type:'checkout.session.completed',data:{object:{metadata:{order:id},id:'cs_test',payment_status:'paid',currency:'aed',amount_total:2000,payment_intent:'pi_test'}}}
+const t=Math.floor(Date.now()/1000)
+const sig='t='+t+',v1='+await sign(env.STRIPE_WEBHOOK_SECRET,t+'.'+JSON.stringify(ev))
+assert.equal((await run('webhook',ev)).status,400)
+assert.equal((await (await run('paid',{id,session:'cs_test'})).json()).confirmed,false)
+for(let i=0;i<2;i++)assert.equal((await run('webhook',ev,{'stripe-signature':sig})).status,200)
+assert.equal((await sql`SELECT details FROM icm_orders`)[0].details.payment.state,'paid')
+assert.equal((await (await run('paid',{id,session:'cs_test'})).json()).confirmed,true)
+await sql`UPDATE icm_orders SET status='Confirmed'`
+await check({action:'rates',id,length:'10',height:'5',width:'10',weight:'1'})
+await check({action:'label',id,rate:'rate'})
+await check({action:'tracking',id})
+assert.match((await check({action:'xml',id})).xml,/Sample &#38; Sons/)
+await check({action:'invoice',id})
+assert.equal((await run('manage',{action:'invoice',id})).status,400)
+await sql`UPDATE icm_orders SET status='Returned'`
+await check({action:'refund',id})
+assert.equal((await run('manage',{action:'refund',id})).status,400)
+for(const provider of ['google','meta','tiktok'])assert.equal((await sync(sql,env,provider,'AE')).submitted,1)
+await check({action:'member',email:'qa@example.org',consent:'Local test'})
+await check({action:'schedule',subject:'Example',text:'QA',date:new Date(Date.now()+120000).toISOString()})
+assert.deepEqual((await jobs(sql,env)).errors,[])
+const key=[...map.keys()].find(k=>k.startsWith('backup/'))
+assert.equal((await unseal(env,key)).catalog.items.length,1)
+await assert.rejects(()=>unseal({...env,ADMIN_KEY:'Y'.repeat(40)},key))
+assert.equal((await review(sql,env,key,false)).orders,1)
+await sql`UPDATE icm_catalog SET items='[]'`
+await review(sql,env,key,true,1)
+assert.equal((await sql`SELECT items FROM icm_catalog`)[0].items[0].status,'Draft')
+assert.equal(requests.filter(x=>x.includes('resend')).length,0)
+const {restoreEmpty}=await import('./restore-archive.mjs')
+const snapshot=await unseal(env,key)
+await assert.rejects(()=>restoreEmpty(sql,snapshot),/not empty/)
+const other=new PGlite()
+await other.exec(readFileSync('schema.sql','utf8'))
+const clean=async(parts,...params)=>(await other.query(parts.reduce((s,x,i)=>s+'$'+i+x),params)).rows
+assert.equal((await restoreEmpty(clean,snapshot)).orders,1)
+await assert.rejects(()=>restoreEmpty(clean,snapshot),/not empty/)
+await other.close()
+await db.close()
+console.log('Local integration tests passed with simulated providers and KV')

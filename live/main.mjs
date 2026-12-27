@@ -1,3 +1,5 @@
+import cutout from './cutout.html'
+import {integration,flags} from '../integrations.mjs'
 import {sitemap} from '../advanced.mjs'
 import demoAssets from './demo-assets.mjs'
 import {session} from '../sessions.mjs'
@@ -23,14 +25,16 @@ export default {async fetch(request,env){
  const url=new URL(request.url),{pathname}=url
  if(Object.hasOwn(demoAssets,pathname))return new Response(Uint8Array.from(atob(demoAssets[pathname]),x=>x.charCodeAt(0)),{headers:{'Content-Type':'image/webp','Cache-Control':'public,max-age=604800','X-Robots-Tag':'noindex'}})
  if(pathname.startsWith('/flags/')&&Object.hasOwn(assets,pathname))return new Response(assets[pathname],{headers:{'Content-Type':'image/svg+xml','Cache-Control':'public,max-age=604800','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'"}})
+ if(pathname==='/admin/cutout.html')return new Response(cutout,{headers:{'Content-Type':'text/html','Content-Security-Policy':"sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net blob:; connect-src https://cdn.jsdelivr.net https://huggingface.co https://*.huggingface.co https://*.hf.co blob:; img-src blob: data:; worker-src blob:; frame-ancestors 'self'"}})
  if(pathname==='/admin'||pathname.startsWith('/admin/')){
  const path=['/admin','/admin/'].includes(pathname)?'/admin/index.html':pathname
  if(!Object.hasOwn(assets,path))return new Response(null,{status:404})
  const type=path.endsWith('.js')?'application/javascript':path.endsWith('.css')?'text/css':path.endsWith('.json')?'application/json':'text/html'
- return new Response(assets[path],{headers:{...headers,'Content-Type':type+';charset=utf-8','X-Robots-Tag':'noindex','Content-Security-Policy':"default-src 'self'; img-src 'self' https: data:; script-src 'self' 'unsafe-inline' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://accounts.google.com; connect-src 'self' https://accounts.google.com https://www.googleapis.com; frame-src https://accounts.google.com; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}})
+ return new Response(assets[path],{headers:{...headers,'Content-Type':type+';charset=utf-8','X-Robots-Tag':'noindex','Content-Security-Policy':"default-src 'self'; img-src 'self' https: data:; script-src 'self' 'unsafe-inline' https://accounts.google.com; style-src 'self' 'unsafe-inline' https://accounts.google.com; connect-src 'self' https://accounts.google.com https://www.googleapis.com; frame-src 'self' https://accounts.google.com; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"}})
  }
  try{
  const sql=neon(env.DATABASE_URL)
+ if(pathname.startsWith('/api/integrations/'))return await integration(request,env,sql)
  if(pathname==='/api/session')return await session(request,env,sql)
  if(['/api/manual','/api/catalog','/api/orders','/api/team','/api/drive'].includes(pathname))return await handle(request,env,sql)
  if(['/api/quote','/api/checkout'].includes(pathname)){
@@ -51,7 +55,7 @@ export default {async fetch(request,env){
  if(isFeed)return d.config?.activeMarkets&&!d.config.activeMarkets.includes(url.searchParams.get('market'))?new Response('Inactive market',{status:404}):feed(url,d.items)
  const pref=(request.headers.get('cookie')||'').match(/(?:^|; *)icm_pref=(AE|SA|QA|OM|KW|BH)-(ar|en)(?:;|$)/)
  if(pref){if(!url.searchParams.has('market'))url.searchParams.set('market',pref[1]);if(!url.searchParams.has('lang'))url.searchParams.set('lang',pref[2])}
- const result=storefront(url,d.items,shop,settings(d.config))
+ const result=storefront(url,d.items,shop,{...settings(d.config),services:flags(env)})
  const responseHeaders={...headers}
  if(Object.values(d.config?.business?.pixels||{}).some(Boolean)){
  responseHeaders['Content-Security-Policy']=headers['Content-Security-Policy'].replace("script-src 'unsafe-inline'","script-src 'unsafe-inline' https://www.googletagmanager.com https://connect.facebook.net https://analytics.tiktok.com").replace("connect-src 'self'","connect-src 'self' https://*.google-analytics.com https://*.analytics.google.com https://www.facebook.com https://connect.facebook.net https://analytics.tiktok.com https://business-api.tiktok.com")

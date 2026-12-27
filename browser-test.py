@@ -135,6 +135,11 @@ click('Business');click('Backups');p.locator('main input[type=checkbox]').last.c
 p.reload();click('Backups');p.wait_for_timeout(550)
 assert 'Export #' in p.locator('main').inner_text()
 print('backups OK')
+click('Integrations')
+p.get_by_text('Connected services',exact=False).first.wait_for()
+assert 'STRIPE_SECRET_KEY' in p.locator('main').inner_text()
+assert 'SHIPPO_TOKEN' in p.locator('main').inner_text()
+print('connection checks OK')
 
 assert not errors, errors
 b.close()

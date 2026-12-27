@@ -55,3 +55,33 @@ Install both root and react npm dependencies and run npm run check. The integrat
 1. Business → Rewards accepts public Google Analytics G- measurement ID, numeric Meta Pixel ID and alphanumeric TikTok Pixel ID. Never enter secrets here. Save empty fields to disconnect. No provider account is required for the remaining admin tools.
 2. Confirm consent wording, vendor settings, site privacy information and applicable requirements before activating. Tags are off by default. Test in a private window with Allow, Decline and Tracking preferences. Each provider must be verified in its own test console. Use an authorized test order to verify the purchase event. COD purchase fires at order placement. Browser blocking can prevent events.
 3. A shopper with a saved basket on the same device sees Resume checkout after one minute and for up to seven days. The reminder uses local storage and saves no buyer address. Marketing controls the follow-up delay. Customers → Follow-up due lists candidates. A template saved in Rewards can be opened for review in an email client. Verify consent before sending. No outbound scheduler or automatic email delivery is configured.
+
+## Integrations and operations
+
+Deploy dist/_worker.js as a Pages advanced-mode worker. Set DATABASE_URL, a long random ADMIN_KEY and the canonical HTTPS STORE_ORIGIN. Keep the original key securely backed up. Encrypted archives require that key. Use a separate environment for provider tests. Bind ICM_VAULT to a private KV namespace. Never share the namespace between stores.
+
+Use the Integrations screen to see missing settings. A configured badge checks presence only. Production changes require redeployment. Use test accounts and inspect provider responses before enabling live actions.
+
+### Backups
+
+Deploy clock.mjs as a separate scheduled Worker with the same ICM_VAULT binding and canonical STORE_ORIGIN. Use a five-minute cron trigger. The clock skips database work after the daily archive when no frequent tasks are active. The clock initializes a random job token on its first run. Verify the last-run time, errors and backup listing in Integrations. Manual archives and automatic daily archives expire after 14 days. Encryption uses AES-GCM and a key derived from ADMIN_KEY. The archive must fit within 22 MB before encryption. Archives include catalogue settings, orders, staff metadata and activity history. Excluded data includes active sessions, staff credentials, media binaries, KV campaign queues and provider secrets.
+
+Verify before recovery. Missing products can be added as drafts from the admin, preserving existing products and orders. For disaster recovery export a verified private copy to a trusted device. Initialize a fresh database with schema.sql, set RECOVERY_DATABASE_URL for that isolated target and run node restore-archive.mjs /private/path/archive.json. The importer refuses initialized or populated targets. Check counts, create fresh staff credentials and reconcile actual payments and stock before switching connections. Keep native database snapshots for complete branch recovery. Never commit backup files.
+
+### Payments and shipping
+
+Set STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET. Register POST /api/integrations/webhook for checkout.session.completed and checkout.session.expired. Hosted card checkout supports positive totals in AED, SAR and QAR. Other checkouts continue as COD. Pending orders reserve stock. Signed events verify the checkout ID, amount, currency and payment status. The clock checks older pending sessions. Returned or cancelled paid orders support full refunds. AUTO_REFUNDS=enabled explicitly enables automatic full refunds. Leave it unset for owner review. Check pending refunds in Stripe before marking any settlement final.
+
+Use SHIPPO_TOKEN and SHIP_FROM_JSON containing a Shippo sender address, including country, zip, city, street1, name and phone. Confirm a test order. Check available service, destination and package dimensions, review the quote and confirm the label purchase. Review any ambiguous transaction directly with the carrier before retrying. The shipping service needs a separate COD collection arrangement. Carrier status does not automatically mark goods delivered.
+
+### Email and inventory
+
+Set RESEND_API_KEY and a verified MAIL_FROM. Record opt-in evidence in Integrations. Campaigns are queued for up to 500 existing opt-ins and release one recipient per clock run after the scheduled start. A checked reminder at checkout queues a same-device prompt for existing opted-in members after an hour if there is no newer order. Unsubscribe suppresses future delivery. Never upload contacts without appropriate permission. Review provider quotas before enabling.
+
+For Google set GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REFRESH_TOKEN with Merchant content scope, MERCHANT_ID and MERCHANT_SOURCE. For Meta use META_CATALOG_ID, META_VERSION and META_TOKEN with catalog management access. For TikTok use TIKTOK_APP_KEY, TIKTOK_APP_SECRET, TIKTOK_ACCESS_TOKEN, TIKTOK_SHOP_CIPHER and TIKTOK_SKUS_JSON. Example mapping is {"AE":{"ABC":{"product":"123","sku":"456","warehouse":"789"}}}. Use string IDs. Map only seller-authorized listings and the correct warehouse. TikTok updates existing quantities. Google and Meta submit active listings. Review removed products separately. Run a manual batch before configuring AUTO_SYNC, for example google:AE,meta:AE,tiktok:AE. Each job processes up to 12 items for one target. Configure a single dedicated market per external catalogue and check the provider for processing errors. Refresh expired tokens in Cloudflare.
+
+### Invoices and photo editing
+
+Provide SELLER_JSON with legal name, address, city and country. Set the credentials named EINVOICE_ENDPOINT and EINVOICE_TOKEN for a trusted HTTPS integration service. It must accept bearer-authenticated POST requests with the icm-invoice-v1 payload, UBL draft and order ID idempotency key, and return JSON containing reference and status. Invoice data includes buyer details. Country-specific validation, signatures, filing and clearance remain with the authorized service provider. Do not rely on a draft as proof of acceptance.
+
+AI background removal uses a sandboxed browser frame, Transformers.js 3.7.2 from jsDelivr and the quantized onnx-community/ISNet-ONNX model from Hugging Face. Review the model license and allow the model and runtime downloads. Large images may need more memory. Save a copy after reviewing edges. The solid-color tool remains available offline.
