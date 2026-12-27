@@ -1,8 +1,9 @@
+import {checkExtra} from './advanced.mjs'
 export const markets={AE:'AED',SA:'SAR',QA:'QAR',KW:'KWD',BH:'BHD',OM:'OMR'}
 export const digits=m=>['KW','BH','OM'].includes(m)?3:2
 export function validate(rows){
  if(!Array.isArray(rows)||rows.length>2000)throw Error('Limit 2,000 SKUs per catalogue.')
- const seen=new Set()
+ const seen=new Set(),paths=new Set()
  for(const r of rows){
  if(!r||typeof r!=='object')throw Error('Invalid row')
  for(let k of ['sku','title','arabic','category','brand','variant','description','arDescription','image','status']){
@@ -10,7 +11,7 @@ export function validate(rows){
  if(!r.title.trim()||!r.category.trim()||!(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/).test(r.sku))throw Error('Enter a title, category and SKU using letters, numbers, dot, dash or underscore.')
  let id=r.sku.toUpperCase()
  if(seen.has(id))throw Error('Duplicate SKU · '+id)
- seen.add(id)
+ seen.add(id);checkExtra(r,paths)
  for(const [k,n] of [['seoTitle',70],['seoDescription',180],['arSeoTitle',70],['arSeoDescription',180]])if(r[k]!==undefined&&(typeof r[k]!=='string'||r[k].length>n))throw Error('Invalid SEO field '+k)
  if(r.featured!==undefined&&typeof r.featured!=='boolean')throw Error('Invalid featured setting')
  if(r.family!==undefined&&(typeof r.family!=='string'||!/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(r.family)))throw Error('Product group must use SKU format.')

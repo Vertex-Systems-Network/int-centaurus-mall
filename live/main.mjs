@@ -1,3 +1,4 @@
+import {sitemap} from '../advanced.mjs'
 import demoAssets from './demo-assets.mjs'
 import {session} from '../sessions.mjs'
 import {handle} from '../worker.mjs'
@@ -15,7 +16,7 @@ function feed(url,items){
  const csv=v=>'"'+String(v??'').replace(/^[=+@\t\r-]/,"'$&").replaceAll('"','""')+'"'
  const tiktok=url.pathname.endsWith('/tiktok.csv')
  const columns=[tiktok?'sku_id':'id','item_group_id','title','description','link','image_link','availability','price','sale_price','condition','brand']
- const lines=publicItems(items,m,false).map(p=>[p.sku,p.family,p.title,p.description||p.title,url.origin+'/products/'+p.sku+'?market='+m,p.images[0].replace(/^https:\/\/drive\.google\.com\/file\/d\/([\w-]+).*$/,'https://drive.google.com/thumbnail?id=$1&sz=w1000'),p.stock?'in stock':'out of stock',cost(p.price),p.sale?cost(p.sale):'','new',p.brand])
+ const lines=publicItems(items,m,false).map(p=>[p.sku,p.family,p.title,p.description||p.title,url.origin+'/products/'+p.handle+'?market='+m,p.images[0].replace(/^https:\/\/drive\.google\.com\/file\/d\/([\w-]+).*$/,'https://drive.google.com/thumbnail?id=$1&sz=w1000'),p.stock?'in stock':'out of stock',cost(p.price),p.sale?cost(p.sale):'','new',p.brand])
  return new Response([columns,...lines].map(row=>row.map(csv).join(',')).join('\r\n'),{headers:{'Content-Type':'text/csv;charset=utf-8','X-Content-Type-Options':'nosniff','Cache-Control':'public,max-age=60'}})
 }
 export default {async fetch(request,env){
@@ -37,9 +38,16 @@ export default {async fetch(request,env){
  return await orders(request,sql,pathname.slice(5))
  }
  const isFeed=/^\/feeds\/(meta|google|tiktok)\.csv$/.test(pathname)
- if(pathname==='/'||pathname.startsWith('/products/')||pathname.startsWith('/pages/')||isFeed){
+ if(pathname==='/robots.txt')return new Response('User-agent: *\nDisallow: /admin\nDisallow: /api/\nSitemap: '+url.origin+'/sitemap.xml')
+ if(pathname==='/sitemap.xml'||pathname==='/'||pathname.startsWith('/products/')||pathname.startsWith('/pages/')||isFeed){
  if(!['GET','HEAD'].includes(request.method))return new Response(null,{status:405})
  const [d]=await sql`SELECT items,config FROM icm_catalog WHERE id=1`
+ if(pathname==='/sitemap.xml')return new Response(request.method==='HEAD'?null:sitemap(url,d.items,settings(d.config)),{headers:{'Content-Type':'application/xml;charset=utf-8'}})
+ if(pathname.startsWith('/products/')){
+ const key=pathname.slice(10)
+ const p=d.items.find(r=>r.status==='Active'&&(r.sku===key||r.aliases?.includes(key)))
+ if(p&&(p.handle||p.sku)!==key){url.pathname='/products/'+encodeURIComponent(p.handle||p.sku);return Response.redirect(url.href,301)}
+ }
  if(isFeed)return d.config?.activeMarkets&&!d.config.activeMarkets.includes(url.searchParams.get('market'))?new Response('Inactive market',{status:404}):feed(url,d.items)
  const pref=(request.headers.get('cookie')||'').match(/(?:^|; *)icm_pref=(AE|SA|QA|OM|KW|BH)-(ar|en)(?:;|$)/)
  if(pref){if(!url.searchParams.has('market'))url.searchParams.set('market',pref[1]);if(!url.searchParams.has('lang'))url.searchParams.set('lang',pref[2])}

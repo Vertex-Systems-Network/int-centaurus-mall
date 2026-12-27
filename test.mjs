@@ -79,6 +79,22 @@ assert.equal((await rpc(view,'orders')).status,401)
 assert.equal(await login(viewKey),undefined)
 const newOrder={...input,id:crypto.randomUUID(),total:q.total}
 assert.equal((await order('checkout',newOrder)).status,200)
+const delivery={id:newOrder.id,action:'address',buyer:{...input.buyer,city:'Dubai'},version:0}
+assert.equal((await rpc(fulfill,'orders',delivery)).status,403)
+assert.equal((await rpc(owner,'orders',delivery)).status,200)
+assert.equal((await rpc(owner,'orders',delivery)).status,409)
+assert.equal((await report('view=Customers&segment=due')).length,0)
+assert.equal((await report('view=Customers&segment=vip')).length,0)
+const amendment={id:newOrder.id,action:'reprice',version:1,lines:[['QA1',1]],code:''}
+const preview=await (await rpc(owner,'orders',amendment)).json()
+const amend={...amendment,action:'amend',preview}
+assert.equal((await rpc(fulfill,'orders',amend)).status,403)
+assert.equal((await rpc(owner,'orders',{...amend,preview:{...preview,total:0}})).status,409)
+assert.equal((await rpc(owner,'orders',amend)).status,200)
+assert.equal((await rpc(owner,'orders',amend)).status,409)
+assert.equal((await (await call('GET')).json()).rows[0].prices.KW.stock,3)
+const restoreOrder={...amendment,version:2,lines:input.lines,code:input.code}
+assert.equal((await rpc(owner,'orders',{...restoreOrder,action:'amend',preview:await (await rpc(owner,'orders',restoreOrder)).json()})).status,200)
 for(const status of ['Confirmed','Shipped','Delivered','Returned'])assert.equal((await rpc(fulfill,'orders',{id:newOrder.id,status})).status,200)
 const refund={action:'refund',amount:7.129,id:newOrder.id,reference:'Manual-123'}
 assert.equal((await rpc(fulfill,'orders',refund)).status,403)

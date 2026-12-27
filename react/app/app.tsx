@@ -1,3 +1,5 @@
+import {Pricing,Specifications,Rules,Locations} from './Advanced'
+import {reconcile} from '../../advanced.mjs'
 import {Facet,Listing} from './CatalogTools'
 import {Team,Campaigns} from './Operations'
 import {Megaphone,Shield} from 'lucide-react'
@@ -165,7 +167,7 @@ const filtered=computed(()=>{
  const price=(r:any)=>r.prices[market.value]
  const result=rows.value.filter(r=>{
  const n=price(r)?.stock
- return (!filter.value||filter.value===r.status)&&lower([r.title,r.sku,r.arabic,r.brand,r.category,r.variant,...r.collections||[],...r.tags||[]].join(' ')).includes(lower(query.value))&&(page.value!=='Inventory'||price(r))&&(level.value==='All'||(level.value==='Sold out'?n===0:level.value==='In stock'?n>0:n<=(config.value.theme?.low??5)))
+ return (!filter.value||filter.value===r.status)&&lower([r.title,r.sku,r.arabic,r.brand,r.category,r.kind,r.barcode,r.variant,...r.collections||[],...r.tags||[]].join(' ')).includes(lower(query.value))&&(page.value!=='Inventory'||price(r))&&(level.value==='All'||(level.value==='Sold out'?n===0:level.value==='In stock'?n>0:n<=(config.value.theme?.low??5)))
  })
  if(sort.value==='Default')return result
  if(sort.value==='Title')return result.sort((a,b)=>a.title.localeCompare(b.title))
@@ -188,7 +190,7 @@ function go(p:string){if(role.value!=='Owner'&&!Object.hasOwn(allowed.value,p))r
 function refresh(){if(clean()){designDirty.value=false;open(page.value);task(reloadData)}}
 function changeMarket(e:any){if(!clean()){e.target.value=market.value;return}designDirty.value=false;market.value=e.target.value;if(!demo.value)sessionStorage.setItem('store-market',market.value);config.value=JSON.parse(initialConfig);open(page.value)}
 function write(next:any[],to='Products',conf=config.value,message='Saved to Neon',view?:any){task(async()=>{
- validate(next);const checked=settings(conf)
+ next=reconcile(copy(next),rows.value);validate(next);const checked=settings(conf)
  const d=await api('catalog',{rev:rev.value,rows:next,config:checked},'PUT')
  rev.value=d.rev;designerVersion.value++;rows.value=next;config.value=checked;syncMarket();initialConfig=JSON.stringify(checked);designDirty.value=false;if(!view)open(to);flash(demo.value?'Demo saved':message)
 })}
@@ -201,7 +203,7 @@ function edit(r?:any,duplicate=false){
  open('Products');idx.value=r&&!duplicate?rows.value.indexOf(r):-1
  let a=r?copy(r):{title:'',sku:'',category:'',status:'Draft',image:'',brand:'',variant:'',arabic:'',description:'',arDescription:'',prices:{[market.value]:{price:'',sale:null,stock:0}}}
  a.family=a.family||a.sku
- if(duplicate){Object.assign(a,{sku:'',variant:'',status:'Draft',featured:false,seoTitle:'',seoDescription:'',arSeoTitle:'',arSeoDescription:''});Object.values(a.prices).forEach((x:any)=>x.stock=0)}
+ if(duplicate){Object.assign(a,{sku:'',handle:'',aliases:[],barcode:'',variant:'',status:'Draft',featured:false,seoTitle:'',seoDescription:'',arSeoTitle:'',arSeoDescription:''});Object.values(a.prices).forEach((x:any)=>Object.assign(x,{stock:0,locations:[],movements:[]}))}
  draft.value=a;images.value=(a.gallery||[]).join('\n');tags.value=(a.collections||[]).join(', ');initial=JSON.stringify([a,images.value,tags.value])
 }
 const pics=computed(()=>images.value.split('\n').map(u=>u.trim()).filter(Boolean))
@@ -247,8 +249,8 @@ function createVariants(){
  let sku
  do{sku=prefix+'-'+String(++n).padStart(2,'0')}while(used.has(sku))
  const prices=copy(source.prices)
- for(const p of Object.values(prices) as any[]){p.stock=0;if(p.sale==='')p.sale=null}
- return {...source,sku,family:(source.family||prefix).trim().toUpperCase(),prices,status:'Draft',featured:false,variant}
+ for(const p of Object.values(prices) as any[]){p.stock=0;p.locations=[];p.movements=[];if(p.sale==='')p.sale=null}
+ return {...source,handle:'',aliases:[],barcode:'',sku,family:(source.family||prefix).trim().toUpperCase(),prices,status:'Draft',featured:false,variant}
  })
  const next=[...batch,...rows.value]
  validate(next)
@@ -364,7 +366,27 @@ function driveConnect(){
 const mediaPage=ref<any>(),queue=ref<any[]>([])
 const used=computed(()=>uniq([config.value.logo,config.value.mark,...gallery.value,...(draft.value?pics.value:[]),draft.value?.image,...[config.value.theme,config.value.themeDraft,config.value.previousTheme].flatMap(t=>t?[t.emptyImage,...t.sections.map((s:any)=>s.image),...t.pages.map((p:any)=>p.image)]:[])]).filter(u=>u.startsWith('https://')))
 const library=computed(()=>uniq([...config.value.media,...used.value]))
-const mediaProps=computed(()=>({ar:isAr.value,links:library.value,rows:rows.value,thumb,error:error.value,drive:!!drive.value,busy:busy.value,demo:demo.value,meta:config.value.mediaMeta,stored:config.value.media,used:used.value,queue:queue.value}))
+async function original(u){
+ const id=u.match(/^https:\/\/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/)?.[1]
+ if(!id||!drive.value)throw Error()
+ const res=await fetch('https://www.googleapis.com/drive/v3/files/'+id+'?alt=media',{headers:{Authorization:'Bearer '+drive.value}})
+ if(!res.ok||!['image/jpeg','image/png','image/webp'].includes(res.headers.get('content-type')||''))throw Error()
+ return res.blob()
+}
+function batchMedia(urls,folder,remove){
+ const chosen=urls.filter(u=>library.value.includes(u)&&(!remove||!used.value.includes(u)&&config.value.media.includes(u)))
+ if(!chosen.length)return warn('All selected images are still in use.')
+ if(remove&&!confirm('Delete '+chosen.length+' unused entries from the library? Files stay on Drive.'))return
+ task(async()=>{await saveLibrary(c=>{
+ if(remove)c.media=c.media.filter(u=>!chosen.includes(u))
+ else c.media=uniq([...c.media,...chosen])
+ for(const u of chosen){
+ if(remove)delete c.mediaMeta[u]
+ else c.mediaMeta[u]={name:rows.value.find(p=>p.image===u)?.title.slice(0,120)||'Image',...c.mediaMeta[u],folder}
+ }
+ });flash('Updated '+chosen.length+' images')})
+}
+const mediaProps=computed(()=>({read:original,onBatch:batchMedia,ar:isAr.value,links:library.value,rows:rows.value,thumb,error:error.value,drive:!!drive.value,busy:busy.value,demo:demo.value,meta:config.value.mediaMeta,stored:config.value.media,used:used.value,queue:queue.value}))
 // Only commit library changes. A product, settings tab or design may still have unsaved edits.
 async function saveLibrary(change:Function){
  const baseline=JSON.parse(initialConfig)
@@ -587,14 +609,14 @@ return function draw() {
                     options.value.pop();
                   }}>− {isAr.value ? 'خيار' : 'Option'}</button> : null}</div><p>{matrix.value?.slice(0, 6).join(' · ')}{(matrix.value?.length || 0) > 6 ? ' …' : ''}</p><button type="button" disabled={!matrix.value?.length || busy.value} onClick={($event: any) => {
                   createVariants($event);
-                }}>{isAr.value ? 'إنشاء مسودات' : 'Create drafts'} · {matrix.value?.length ?? '100+'}</button></section> : null}<section className={classes("box")}><h2>{L('Search engine listing')}</h2><Listing p={draft.value} cfg={config.value} ar={isAr.value} market={market.value} rows={rows.value}/></section></div><div className={classes("stack")}><section className={classes("box")}><h2>{L('Publishing')}</h2><label>{L('Status')}<UiSelect value={draft.value.status ?? ""} items={['Draft', 'Active', 'Archived'].map(value => ({
+                }}>{isAr.value ? 'إنشاء مسودات' : 'Create drafts'} · {matrix.value?.length ?? '100+'}</button></section> : null}<section className={classes("box")}><h2>{L('Search engine listing')}</h2><label>URL handle<input maxLength={90} value={draft.value.handle||''} placeholder={draft.value.sku} onChange={e=>draft.value.handle=e.target.value.toLowerCase().replace(/[^a-z0-9-]+/g,'-')}/></label><small>Previous handles redirect automatically. Leave empty to use SKU.</small><Listing p={draft.value} cfg={config.value} ar={isAr.value} market={market.value} rows={rows.value}/></section></div><div className={classes("stack")}><section className={classes("box")}><h2>{L('Publishing')}</h2><label>{L('Status')}<UiSelect value={draft.value.status ?? ""} items={['Draft', 'Active', 'Archived'].map(value => ({
                     value,
                     label: L(value)
                   }))} onValueChange={($event: any) => {
                     draft.value.status = $event;
                   }} /></label><p>{L('Active products are public in their selected markets.')}</p><label className={classes("check")}><input type="checkbox" checked={draft.value.featured ?? false} onChange={($event: any) => {
                     draft.value.featured = $event.target.checked;
-                  }} />{L('Feature on homepage')}</label></section><section className={classes("box")}><h2>{L('Organization')}</h2><label>{L('SKU')}<input value={draft.value.sku ?? ""} required onChange={($event: any) => {
+                  }} />{L('Feature on homepage')}</label></section><Specifications p={draft.value} ar={isAr.value} rows={rows.value}/><section className={classes("box")}><h2>{L('Organization')}</h2><label>{L('SKU')}<input value={draft.value.sku ?? ""} required onChange={($event: any) => {
                     draft.value.sku = $event.target.value;
                   }} onBlur={($event: any) => {
                     draft.value.sku = draft.value.sku.trim();
@@ -610,7 +632,7 @@ return function draw() {
                   edit(rows.value[idx.value], true);
                 }}><Copy />{L('Add variant')}</button> : null}</section><button className={classes("primary")}>{L('Save product')}</button>{idx.value >= 0 ? <button type="button" className={classes("danger")} onClick={($event: any) => {
                 remove($event);
-              }}><Trash2 />{L('Delete SKU')}</button> : null}</div></form> : page.value === 'Products' || page.value === 'Inventory' ? <React.Fragment><div className={classes("box")}><div className={classes("bar")}><div className={classes("tabs")}>{each(['', 'Active', 'Draft', 'Archived'], s => <button className={classes({
+              }}><Trash2 />{L('Delete SKU')}</button> : null}</div></form> : page.value === 'Products' || page.value === 'Inventory' ? <React.Fragment>{page.value==='Inventory'?<Locations key={market.value} ar={isAr.value} market={market.value} rows={rows.value} dirty={!!Object.keys(stock.value).length} save={(sku,list,reason)=>{const next=copy(rows.value);const item=next.find(p=>p.sku===sku).prices[market.value];item.locations=list;if(reason)item.transfer=reason;write(next,'Inventory')}}/>:null}<div className={classes("box")}><div className={classes("bar")}><div className={classes("tabs")}>{each(['', 'Active', 'Draft', 'Archived'], s => <button className={classes({
                     chosen: filter.value === s
                   })} onClick={($event: any) => {
                     filter.value = s;
@@ -671,7 +693,7 @@ return function draw() {
                   adjust.value = null;
                 }}>{isAr.value ? 'إلغاء التعديلات' : 'Discard edits'}</button></div> : null}{page.value === 'Inventory' ? <div className={classes("bar")}><p>{Object.keys(stock.value).length}{isAr.value ? 'تعديلات' : 'edits'} · {L(countries[market.value])}</p><button disabled={!Object.keys(stock.value).length} className={classes("primary")} onClick={($event: any) => {
                   saveStock($event);
-                }}>{L('Save stock')}</button></div> : selected.value.length ? <div className={classes("row")}><b>{selected.value.length}{isAr.value ? 'محدد' : 'selected'}</b><UiSelect value={bulk.value ?? ""} items={['Draft', 'Active', 'Archived'].map(value => ({
+                }}>{L('Save stock')}</button></div> : selected.value.length ? <><Pricing key={market.value} rows={rows.value} market={market.value} selected={selected.value} save={write}/><div className={classes("row")}><b>{selected.value.length}{isAr.value ? 'محدد' : 'selected'}</b><UiSelect value={bulk.value ?? ""} items={['Draft', 'Active', 'Archived'].map(value => ({
                   value,
                   label: L(value)
                 }))} onValueChange={($event: any) => {
@@ -680,7 +702,7 @@ return function draw() {
                   applyBulk($event);
                 }}>{L('Apply status')}</button><button onClick={($event: any) => {
                   selected.value = [];
-                }}>{L('Clear')}</button></div> : null}<div className={classes("scroll")}><table><thead><tr>{page.value === 'Products' ? <th><input type="checkbox" checked={!!visible.value.length && visible.value.every(r => selected.value.includes(r.sku))} onChange={($event: any) => {
+                }}>{L('Clear')}</button></div></> : null}<div className={classes("scroll")}><table><thead><tr>{page.value === 'Products' ? <th><input type="checkbox" checked={!!visible.value.length && visible.value.every(r => selected.value.includes(r.sku))} onChange={($event: any) => {
                           selectAll($event);
                         }} /></th> : null}<th>{L('Product / SKU')}</th>{columns.value.includes('Status') ? <th>{L('Status')}</th> : null}{columns.value.includes('Price') ? <th>{L('Price')}</th> : null}{columns.value.includes('Stock') || page.value === 'Inventory' ? <th>{L('Stock')}</th> : null}{columns.value.includes('Category') ? <th>{L('Category')}</th> : null}<th /></tr></thead><tbody>{each(visible.value, r => <tr key={r.sku}>{page.value === 'Products' ? <td><input type="checkbox" checked={selected.value.includes(r.sku) ?? false} value={r.sku} onChange={($event: any) => {
                           selected.value = $event.target.checked ? [...selected.value, r.sku] : selected.value.filter(item => item !== r.sku);
@@ -711,7 +733,7 @@ return function draw() {
                 file.value = el;
               }} type="file" accept=".json" hidden onChange={($event: any) => {
                 restore($event);
-              }} /></div> : null}</React.Fragment> : page.value === 'Collections' ? <section className={classes("box")}>{editing.value ? <React.Fragment><label>{L('Name')}<input maxLength="70" value={groupName.value ?? ""} onChange={($event: any) => {
+              }} /></div> : null}</React.Fragment> : page.value === 'Collections' ? <section className={classes("box")}>{!editing.value?<Rules ar={isAr.value} market={market.value} rows={rows.value} cfg={config.value} save={rules=>write(rows.value,'Collections',{...config.value,rules})}/>:null}{editing.value ? <React.Fragment><label>{L('Name')}<input maxLength="70" value={groupName.value ?? ""} onChange={($event: any) => {
                   groupName.value = $event.target.value;
                 }} /></label><input value={query.value ?? ""} placeholder={L('Filter products')} onChange={($event: any) => {
                 query.value = $event.target.value;
@@ -739,11 +761,11 @@ return function draw() {
                     Object.hasOwn(config.value.shipping, m) ? delete config.value.shipping[m] : config.value.shipping[m] = 0;
                   }} />{L(countries[m])}</label>{Object.hasOwn(config.value.shipping, m) ? <label>{isAr.value ? 'التوصيل' : 'Delivery'} · {markets[m]}<input type="number" min="0" step="any" value={config.value.shipping[m] ?? ""} onChange={($event: any) => {
                     config.value.shipping[m] = $event.target.value === "" ? "" : Number($event.target.value);
-                  }} /></label> : <span className={classes("chip")}>{L('Browse only')}</span>}</div>)}</section></React.Fragment> : page.value === 'Orders' || page.value === 'Customers' ? <OrderDesk role={role.value} demo={demo.value} key={page.value} page={page.value} ar={isAr.value} api={api} l={L} money={money} initial={focused.value} onChanged={($event: any) => {
+                  }} /></label> : <span className={classes("chip")}>{L('Browse only')}</span>}</div>)}</section></React.Fragment> : page.value === 'Orders' || page.value === 'Customers' ? <OrderDesk products={rows.value} cfg={config.value} saveProfile={profiles=>write(rows.value,'Customers',{...config.value,profiles},'Profile saved',true)} role={role.value} demo={demo.value} key={page.value} page={page.value} ar={isAr.value} api={api} l={L} money={money} initial={focused.value} onChanged={($event: any) => {
             designDirty.value = $event;
           }} onRefresh={($event: any) => {
             go(page.value);
-          }} /> : page.value === 'Analytics' ? <section className={classes("stack")}><div className={classes("box")}><h2>{isAr.value ? 'تحليل الطلبات' : 'Order analytics'}</h2><p>{isAr.value ? 'كل الفترات حسب السوق وحالة الطلب. القيم تشمل الشحن والخصومات.' : 'All time by market and status. Order values include shipping and discounts.'}</p></div><div className={classes("split")}>{each(codes, m => <section className={classes("box")}><small>{L(countries[m])}</small><h2>{money(totals.value.find(x => x.market === m && x.status === 'Delivered')?.amount || 0, m)}</h2><p>{isAr.value ? 'قيمة الطلبات المسلّمة' : 'Delivered order value'}</p>{each(totals.value.filter(x => x.market === m), x => <div className={classes("line")}><span>{L(x.status)} · {x.n}</span><b>{money(x.amount, m)}</b></div>)}</section>)}</div></section> : page.value==='Team'?<Team api={api} demo={demo.value} ar={isAr.value}/>:page.value==='Marketing'?<Campaigns key={rev.value+'-'+market.value} ar={isAr.value} initial={copy(config.value.campaigns)} active={config.value.activeMarkets} market={market.value} update={next=>config.value.campaigns=copy(next)} report={report.value} money={money}/>:page.value === 'Discounts' ? <ReactPanel panel="discounts" key={rev.value + '-' + market.value} data={discountData.value} /> : page.value === 'Settings' ? <TabsRoot value={settingsTab.value ?? ""} orientation="vertical" dir={isAr.value ? 'rtl' : 'ltr'} activationMode="manual" className={classes("settingsShell")} onValueChange={($event: any) => {
+          }} /> : page.value === 'Analytics' ? <section className={classes("stack")}><div className={classes("box")}><h2>{isAr.value ? 'تحليل الطلبات' : 'Order analytics'}</h2><p>{isAr.value ? 'كل الفترات حسب السوق وحالة الطلب. القيم تشمل الشحن والخصومات.' : 'All time by market and status. Order values include shipping and discounts.'}</p></div><div className={classes("split")}>{each(codes, m => <section className={classes("box")}><small>{L(countries[m])}</small><h2>{money(totals.value.find(x => x.market === m && x.status === 'Delivered')?.amount || 0, m)}</h2><p>{isAr.value ? 'قيمة الطلبات المسلّمة' : 'Delivered order value'}</p>{each(totals.value.filter(x => x.market === m), x => <div className={classes("line")}><span>{L(x.status)} · {x.n}</span><b>{money(x.amount, m)}</b></div>)}</section>)}</div></section> : page.value==='Team'?<Team api={api} demo={demo.value} ar={isAr.value}/>:page.value==='Marketing'?<><section className="box"><h2>Customer follow-up</h2><label>Days since last order<input type="number" min={1} max={730} value={config.value.followDays} onChange={e=>config.value.followDays=Number(e.target.value)}/></label><p>Customers → Follow-up due automatically lists inactive customers. No messages are sent.</p></section><Campaigns key={rev.value+'-'+market.value} ar={isAr.value} initial={copy(config.value.campaigns)} active={config.value.activeMarkets} market={market.value} update={next=>config.value.campaigns=copy(next)} report={report.value} money={money}/></>:page.value === 'Discounts' ? <ReactPanel panel="discounts" key={rev.value + '-' + market.value} data={discountData.value} /> : page.value === 'Settings' ? <TabsRoot value={settingsTab.value ?? ""} orientation="vertical" dir={isAr.value ? 'rtl' : 'ltr'} activationMode="manual" className={classes("settingsShell")} onValueChange={($event: any) => {
             settingsTab.value = $event;
           }}><TabsList aria-label="Settings" className={classes("settingsSide")}>{each(settingsTabs, (label, i) => <TabsTrigger value={label} key={label}><Dynamic as={[Store, Users, Workflow, Globe, Boxes, Settings, Layers][i]} />{isAr.value ? ['هوية المتجر', 'خدمة العملاء', 'القنوات', 'التواصل الاجتماعي', 'خلاصات المخزون', 'البنية التحتية', 'دليل الإعداد'][i] : label}</TabsTrigger>)}</TabsList><TabsContent value={settingsTabs[0]} className={classes("settingsPanel")}><section className={classes("box")}><h2>{L('Store identity')}</h2><label>{L('Store name')}<input value={config.value.name ?? ""} onChange={($event: any) => {
                     config.value.name = $event.target.value;

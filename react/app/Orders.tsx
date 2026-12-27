@@ -1,3 +1,4 @@
+import {Amend,CustomerFile,Delivery} from './Advanced'
 import {Refund} from './Operations'
 import {stages} from '../../commerce.mjs'
 import {markets} from '../../shared.mjs'
@@ -16,9 +17,10 @@ const form=reactive<Record<string,string>>({carrier:'',tracking:'',note:''})
 const changed=computed(()=>!!current.value&&Object.keys(form).some(k=>form[k]!== (current.value.details[k]||'')))
 watch(changed,v=>emit('changed',v))
 function focus(o:any){
- current.value=o;error.value='';saved.value=false
+ invoice.value=false;current.value=o;error.value='';saved.value=false
  for(const k of Object.keys(form))form[k]=o?.details[k]||''
 }
+const invoice=ref(false)
 const segment=ref(''),filters=ref<any>({})
 async function search(start=0,fresh=true){
  if(loading.value)return
@@ -61,15 +63,15 @@ return function draw() {
   return <>{error.value ? <div role="alert" className={classes("error")}>{l(error.value)}</div> : null}{current.value ? <React.Fragment><div className={classes("bar noPrint")}><button disabled={!!saving.value} onClick={($event: any) => {
           back($event);
         }}>← {l(page)}</button><button onClick={($event: any) => {
-          printOrder($event);
-        }}>{tr('Print packing slip', 'طباعة إيصال الشحن')}</button></div><div className={classes("split slip")}><section className={classes("box")}><small>{l(current.value.status)} · {new Date(current.value.created_at).toLocaleString()}</small><h2>#{current.value.id.slice(0, 8)}</h2>{each(current.value.details.lines, x => <div className={classes("line")}>{x.title} · {x.sku} × {x.n}<b>{money(x.n * x.price, current.value.details.market)}</b></div>)}{each(['subtotal', 'shipping', 'discount'], k => <div className={classes("line")}>{l(k[0].toUpperCase() + k.slice(1))}{k === 'discount' ? current.value.details.code : ''}<b>{money(current.value.details[k], current.value.details.market)}</b></div>)}<h2>COD · {money(current.value.details.total, current.value.details.market)}</h2><div className={classes("row noPrint")} style={Object.assign({}, {
+          invoice.value=false;setTimeout(printOrder,60);
+        }}>{tr('Print packing slip', 'طباعة إيصال الشحن')}</button><button onClick={()=>{invoice.value=true;setTimeout(printOrder,60)}}>{tr('Print invoice','طباعة الفاتورة')}</button></div><div className={classes("split slip")}><section className={classes("box")}><h2>{props.cfg.name} · {invoice.value?'COD invoice':'Packing slip'}</h2><small>{current.value.id}</small><br/><small>{l(current.value.status)} · {new Date(current.value.created_at).toLocaleString()}</small><h2>#{current.value.id.slice(0, 8)}</h2>{each(current.value.details.lines, x => <div className={classes("line")}>{x.title} · {x.sku} × {x.n}<b>{money(x.n * x.price, current.value.details.market)}</b></div>)}{each(['subtotal', 'shipping', 'discount'], k => <div className={classes("line")}>{l(k[0].toUpperCase() + k.slice(1))}{k === 'discount' ? current.value.details.code : ''}<b>{money(current.value.details[k], current.value.details.market)}</b></div>)}<h2>COD · {money(current.value.details.total, current.value.details.market)}</h2><div className={classes("row noPrint")} style={Object.assign({}, {
             "flexWrap": "wrap"
           })}>{each(props.role==='Viewer'?[]:stages[current.value.status], s => <button disabled={changed.value || !!saving.value} aria-busy={saving.value === s} onClick={($event: any) => {
               save(s);
             }}>{l(s)}</button>)}</div><div className={classes("noPrint")}><h3>{tr('Order history', 'سجل الطلب')}</h3>{each([{
               status: 'Pending',
               at: current.value.created_at
-            }, ...(current.value.details.history || [])], ev => <p>{l(ev.status)} · {new Date(ev.at).toLocaleString()}</p>)}</div></section><section className={classes("box")}><h2>{l('Delivery details')}</h2>{each(current.value.details.buyer, v => <p>{v}</p>)}<strong>{current.value.details.market} · {current.value.details.carrier}{current.value.details.tracking}</strong><fieldset disabled={!!saving.value||props.role==='Viewer'} className={classes("noPrint")}><label>{tr('Carrier', 'شركة الشحن')}<input maxLength="100" value={form.carrier ?? ""} onChange={($event: any) => {
+            }, ...(current.value.details.history || [])], ev => <p>{l(ev.status)} · {new Date(ev.at).toLocaleString()}</p>)}</div></section><section className={classes("box")}><h2>{l('Delivery details')}</h2>{props.role==='Owner'&&!props.demo&&['Pending','Confirmed'].includes(current.value.status)?<><Amend key={'items'+current.value.id+'-'+current.value.details.version} order={current.value} api={props.api} products={props.products} cfg={props.cfg} disabled={changed.value||!!saving.value} money={money} done={d=>{current.value.details=d;focus(current.value);emit('refresh')}}/><Delivery key={current.value.id+'-'+current.value.details.version} order={current.value} api={props.api} disabled={changed.value||!!saving.value} done={d=>{current.value.details=d;focus(current.value)}}/></>:null}{each(current.value.details.buyer, v => <p>{v}</p>)}<strong>{current.value.details.market} · {current.value.details.carrier} {current.value.details.tracking}</strong><fieldset disabled={!!saving.value||props.role==='Viewer'} className={classes("noPrint")}><label>{tr('Carrier', 'شركة الشحن')}<input maxLength="100" value={form.carrier ?? ""} onChange={($event: any) => {
                 form.carrier = $event.target.value;
               }} /></label><label>{tr('Tracking number', 'رقم التتبع')}<input maxLength="150" value={form.tracking ?? ""} onChange={($event: any) => {
                 form.tracking = $event.target.value;
@@ -77,7 +79,7 @@ return function draw() {
                 form.note = $event.target.value;
               }} /></label><button disabled={!changed.value} aria-busy={saving.value === 'save'} className={classes("primary")} onClick={($event: any) => {
               save();
-            }}>{l('Save changes')}</button>{saved.value && !changed.value ? <p>{l('Saved to Neon')}</p> : null}</fieldset><Refund key={current.value.id} order={current.value} owner={props.role==='Owner'} demo={props.demo} api={props.api} ar={ar} refresh={()=>emit('refresh')}/></section></div></React.Fragment> : <section className={classes("box")}>{email.value ? <button disabled={loading.value} onClick={($event: any) => {
+            }}>{l('Save changes')}</button>{saved.value && !changed.value ? <p>{l('Saved to Neon')}</p> : null}</fieldset><div className="noPrint"><Refund key={current.value.id} order={current.value} owner={props.role==='Owner'} demo={props.demo} api={props.api} ar={ar} refresh={()=>emit('refresh')}/></div></section></div></React.Fragment> : <section className={classes("box")}>{email.value&&props.role==='Owner'?<CustomerFile key={email.value} email={email.value} cfg={props.cfg} save={props.saveProfile}/>:null}{email.value ? <button disabled={loading.value} onClick={($event: any) => {
         historyFor('');
       }}>← {l('Customers')} · {email.value}</button> : null}<form className={classes("filters")} onSubmit={($event: any) => {
         $event.preventDefault();
@@ -101,6 +103,7 @@ return function draw() {
         }, {
           value: 'repeat',
           label: tr('Repeat buyers', 'عملاء متكررون')
+ },{value:'vip',label:tr('5+ orders','٥ طلبات أو أكثر')},{value:'due',label:tr('Follow-up due','بحاجة للمتابعة')
         }]} onValueChange={($event: any) => {
           segment.value = $event;
         }} /> : null}{!customers.value ? <UiSelect value={status.value ?? ""} aria-label={l('Status')} items={[{

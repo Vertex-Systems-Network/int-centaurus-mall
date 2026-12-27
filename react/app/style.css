@@ -69,3 +69,7 @@ dialog.mediaBox{width:min(960px,94vw);max-height:90dvh;box-shadow:0 20px 100px #
 .choicesICM div{max-height:210px;overflow:auto}.choicesICM button{width:100%;border:0}
 .snippet{padding:16px;line-height:1.5;border-radius:12px;border:1px solid #dde2de;color:#474747;overflow-wrap:anywhere;background:white}
 .snippet div{font-size:20px;color:#1a0dab;line-height:1.3;margin:5px 0}
+.toolkit{min-width:0;margin-block:12px;overflow-wrap:anywhere}
+.toolkit>*{margin-block:9px}.toolkit summary{cursor:pointer;color:#13583d;font-weight:650}
+.toolrow{display:flex;gap:8px;flex-wrap:wrap;align-items:end}.toolrow>*{flex:1 1 120px;min-width:0}.toolrow button:last-child{flex:0 0 auto}
+@media print{.noPrint{display:none!important}}

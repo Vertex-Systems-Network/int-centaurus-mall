@@ -1,8 +1,9 @@
+import {advancedConfig,move} from './advanced.mjs'
 import {design} from './design.mjs'
 import {markets,digits} from './shared.mjs'
 export const stages={Pending:['Confirmed','Cancelled'],Confirmed:['Shipped','Cancelled'],Shipped:['Delivered','Returned'],Delivered:['Returned'],Cancelled:[],Returned:[]}
 export function settings(a={}){
- const out={}
+ const out=advancedConfig(a)
  const views=a.views??[]
  if(!Array.isArray(views)||views.length>60)throw Error('Maximum 60 saved views')
  out.views=views.map(v=>{
@@ -35,7 +36,7 @@ export function settings(a={}){
  if(!v)continue
  if(typeof v.name!=='string'||!v.name.trim()||v.name.length>120||v.bytes!=null&&(!Number.isInteger(v.bytes)||v.bytes<0||v.bytes>5000000))throw Error('Invalid media details')
  out.mediaMeta[u]={name:v.name.trim(),bytes:v.bytes??null}
- for(const [field,max] of [['alt',160],['arAlt',160],['caption',250]])if(v[field]!=null){
+ for(const [field,max] of [['alt',160],['arAlt',160],['caption',250],['folder',60]])if(v[field]!=null){
  if(typeof v[field]!=='string'||v[field].length>max)throw Error('Invalid media '+field)
  out.mediaMeta[u][field]=v[field].trim()
  }
@@ -72,7 +73,7 @@ export function quote(input,items,config){
  const lines=input.lines.map(([sku,n])=>{
  let row=items.find(p=>p.sku===sku&&p.status==='Active'),p=row?.prices[m]
  if(!p||!Number.isInteger(n)||n<1||n>99||n>p.stock)throw Error('Stock changed. Refresh the page.')
- p.stock-=n
+ move(p,-n,'Checkout')
  return {sku,title:row.title,variant:row.variant,n,price:p.sale??p.price}
  })
  const subtotal=round(lines.reduce((s,x)=>s+x.price*x.n,0)),shipping=config.shipping[m];let code=String(input.code||'').trim().toUpperCase()
@@ -121,7 +122,7 @@ export async function orders(request,sql,action){
  ), grouped AS (
  SELECT email,(jsonb_agg(buyer ORDER BY created_at DESC,id)->0) AS buyer,count(*)::int AS n,max(created_at) AS last_order FROM buyers
  GROUP BY email HAVING bool_or(strpos(lower(buyer::text),lower(${q}::text))>0))
- SELECT *,count(*) OVER()::int AS matches FROM grouped WHERE (${segment}::text='' OR (${segment}='repeat' AND n>1) OR (${segment}='first' AND n=1)) ORDER BY last_order DESC,email LIMIT 50 OFFSET ${start}`
+ SELECT *,count(*) OVER()::int AS matches FROM grouped WHERE (${segment}::text='' OR (${segment}='repeat' AND n>1) OR (${segment}='first' AND n=1) OR (${segment}='due' AND last_order<=now()-make_interval(days=>coalesce((SELECT (config->>'followDays')::int FROM icm_catalog WHERE id=1),30))) OR (${segment}='vip' AND n>=5)) ORDER BY last_order DESC,email LIMIT 50 OFFSET ${start}`
  return result(rows)
  }
  if(view==='Orders')return result(await sql`SELECT id,created_at,status,details,count(*) OVER()::int AS matches FROM icm_orders
@@ -138,6 +139,48 @@ export async function orders(request,sql,action){
  const [old]=await sql`SELECT status,details FROM icm_orders WHERE id::text=${input.id}`
  if(!old)return stale()
  const details=old.details
+ if(['reprice','amend'].includes(input.action)){
+ if(!['Pending','Confirmed'].includes(old.status)||input.version!==(details.version||0))return stale()
+ const original=new Map()
+ for(const line of details.lines){
+ const a=items.find(r=>r.sku===line.sku)?.prices[details.market]
+ if(!a)return result({error:'Restore the original SKU first.'},409)
+ if(!original.has(a))original.set(a,a.stock)
+ a.stock+=line.n
+ }
+ let updated
+ const temporary=structuredClone(items)
+ try{updated=quote({market:details.market,lines:input.lines,code:input.code},temporary,settings(state.config))}
+ catch(err){return result({error:err.message},400)}
+ if(input.action==='reprice')return result(updated)
+ if(JSON.stringify(input.preview)!==JSON.stringify(updated))return stale()
+ for(let i=0;i<items.length;i++){
+ const a=items[i].prices[details.market]
+ if(!a)continue
+ const target=temporary[i].prices[details.market].stock
+ if(target>9999999)return result({error:'Stock limit exceeded'},409)
+ if(original.has(a))a.stock=original.get(a)
+ if(target!==a.stock)move(a,target-a.stock,'Order edit · '+input.id.slice(0,8))
+ }
+ const history=[...details.history||[],{status:'Items updated · '+details.total+' → '+updated.total,at:new Date().toISOString()}]
+ const next={...details,...updated,history,version:input.version+1}
+ const saved=await sql`WITH locked AS (SELECT id FROM icm_catalog WHERE id=1 AND rev=${rev} FOR UPDATE),
+ changed AS (UPDATE icm_orders SET details=${JSON.stringify(next)}::jsonb,updated_at=now() WHERE id::text=${input.id} AND status=${old.status} AND details=${JSON.stringify(details)}::jsonb AND EXISTS(SELECT 1 FROM locked) RETURNING id)
+ UPDATE icm_catalog SET rev=rev+1,items=${JSON.stringify(items)}::jsonb,updated_at=now() WHERE id=1 AND EXISTS(SELECT 1 FROM changed) RETURNING rev`
+ return saved.length?result({details:next}):stale()
+ }
+ if(input.action==='address'){
+ if(!['Pending','Confirmed'].includes(old.status)||input.version!==(details.version||0))return stale()
+ const buyer={...details.buyer}
+ for(const k of ['name','phone','city','address']){
+ const value=input.buyer?.[k]
+ if(typeof value!=='string'||value.trim().length<2||value.length>300||k==='phone'&&!/^\+?[0-9 -]{7,21}$/.test(value.trim()))return result({error:'Check '+k},400)
+ buyer[k]=value.trim()
+ }
+ const next={...details,buyer,version:input.version+1,history:[...details.history||[],{status:'Delivery details updated',at:new Date().toISOString()}]}
+ const saved=await sql`UPDATE icm_orders SET details=${JSON.stringify(next)}::jsonb,updated_at=now() WHERE id::text=${input.id} AND status=${old.status} AND details=${JSON.stringify(details)}::jsonb RETURNING details`
+ return saved.length?result(saved[0]):stale()
+ }
  if(input.action==='refund'){
  const amount=input.amount
  if(old.status!=='Returned'||details.refund||!Number.isFinite(amount)||amount<=0||amount>details.total||Number(amount.toFixed(digits(details.market)))!==amount||typeof input.reference!=='string'||!input.reference.trim()||input.reference.length>120)return result({error:'Check return, amount and payment reference.'},400)
@@ -160,7 +203,7 @@ export async function orders(request,sql,action){
  for(const x of old.details.lines){
  let p=items.find(r=>r.sku===x.sku)?.prices[old.details.market]
  if(!p||p.stock+x.n>9999999)return result({error:'Restore SKU and market before restocking.'},409)
- p.stock+=x.n
+ move(p,x.n,input.status+' · '+input.id.slice(0,8))
  }}
  const updated=await sql`WITH changed AS (UPDATE icm_catalog SET rev=rev+1,items=${JSON.stringify(items)}::jsonb,updated_at=now() WHERE id=1 AND rev=${rev} RETURNING id)
  UPDATE icm_orders SET status=${input.status},details=jsonb_set(details,'{history}',COALESCE(details->'history','[]'::jsonb)||${JSON.stringify([event])}::jsonb),updated_at=now() WHERE id::text=${input.id} AND status=${old.status} AND EXISTS(SELECT 1 FROM changed) RETURNING id`

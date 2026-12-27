@@ -33,7 +33,7 @@ export const Listing=observer(function Listing({p,cfg,market,ar,rows}){
  const duplicate=rows.some(x=>x!==p&&x.sku!==p.sku&&x[t]&&x[t]===title)
  return <div className="listing">
  <div className="bar">{[false,true].map(v=><button key={String(v)} type="button" aria-pressed={arabic===v} onClick={()=>set(v)}>{v?'العربية':'English'}</button>)}</div>
- <div className="snippet" dir={arabic?'rtl':'ltr'}><small dir="ltr">{location.host} › products › {p.sku.trim().toUpperCase()}?market={market}&lang={arabic?'ar':'en'}</small><div>{title}</div>{desc}</div>
+ <div className="snippet" dir={arabic?'rtl':'ltr'}><small dir="ltr">{location.host} › products › {p.handle||p.sku.trim().toUpperCase()}?market={market}&lang={arabic?'ar':'en'}</small><div>{title}</div>{desc}</div>
  <small>{tr('Google preview · Actual results may vary','معاينة تقريبية لنتائج Google')}</small>
  <label>{tr('Page title','عنوان الصفحة')} · {title.length}/70<input dir="auto" maxLength={70} value={p[t]||''} placeholder={title} onChange={e=>p[t]=e.target.value}/></label>
  <label>{tr('Meta description','وصف الصفحة')} · {desc.length}/180<textarea dir="auto" maxLength={180} value={p[d]||''} placeholder={desc} onChange={e=>p[d]=e.target.value}/></label>

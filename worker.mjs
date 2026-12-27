@@ -12,7 +12,7 @@ export async function handle(req,env,sql){
  if(path==='/api/orders'){
  const data=req.method==='POST'?await req.clone().json().catch(()=>null):null
  const write=req.method!=='GET'&&data?.action!=='search'
- if(write&&user.role!=='Owner'&&(user.role!=='Fulfillment'||data?.action==='refund'))return reply({error:'Permission denied'},403)
+ if(write&&user.role!=='Owner'&&(user.role!=='Fulfillment'||['refund','address','reprice','amend'].includes(data?.action)))return reply({error:'Permission denied'},403)
  const res=await orders(req,sql,'orders')
  if(res.ok&&write)await log(sql,user,'Order '+String(data.id).slice(0,8)+' · '+(data.action||data.status))
  return res

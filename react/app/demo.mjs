@@ -77,7 +77,7 @@ export function demoStore(){
  for(const o of list){const buyer=o.details.buyer,email=buyer.email
  if(!groups.has(email))groups.set(email,{email,buyer,last_order:o.created_at,n:0})
  groups.get(email).n++}
- list=[...groups.values()].filter(x=>!data.segment||(data.segment==='first'?x.n===1:x.n>1))
+ list=[...groups.values()].filter(x=>!data.segment||(data.segment==='first'?x.n===1:data.segment==='vip'?x.n>=5:data.segment==='due'?Date.parse(x.last_order)<=Date.now()-catalog.config.followDays*86400000:x.n>1))
  }
  list=list.filter(o=>JSON.stringify(o).toLowerCase().includes(data.q.toLowerCase()))
  return structuredClone(list.map(x=>({...x,matches:list.length})))

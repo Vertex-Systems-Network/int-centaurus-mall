@@ -88,3 +88,21 @@ const localized=storefront(new URL('https://example.org/products/A1?lang=ar'),[o
 assert.ok(localized.body.includes('<title>عطر ذهبي</title>'))
 assert.ok(localized.body.includes('"alts":["عطر ذهبي"]'))
 assert.ok(!localized.body.includes('"tags":["Floral"]'))
+
+import {allocated,move,reconcile,matches,sitemap} from './advanced.mjs'
+const tracked={stock:9,locations:[{name:'Shop',qty:4},{name:'Warehouse',qty:4}]}
+move(tracked,-6,'Checkout')
+assert.equal(allocated(tracked),3)
+assert.equal(tracked.stock,3)
+move(tracked,6,'Returned')
+assert.equal(tracked.stock,9)
+assert.equal(tracked.movements.length,2)
+const rule={name:'Flowers',field:'tags',op:'is',value:'Floral',more:[{field:'brand',op:'is',value:'XYZ'}]}
+assert.equal(matches(optimized,rule,'AE'),false)
+assert.equal(matches(optimized,{...rule,mode:'Any'},'AE'),true)
+assert.throws(()=>settings({rules:[{...rule,more:[{field:'bad'}]}]}))
+const changedLink=reconcile([{...optimized,handle:'new-link'}],[{...optimized,handle:'old-link'}])
+assert.deepEqual(changedLink[0].aliases,['old-link'])
+assert.ok(sitemap(new URL('https://example.org'),changedLink,settings()).includes('/products/new-link'))
+assert.throws(()=>validate([{...optimized,handle:'invalid/slug'}]))
+console.log('Allocation, collection conditions, redirects and sitemap checks passed')

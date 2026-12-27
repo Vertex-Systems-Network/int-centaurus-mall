@@ -116,7 +116,7 @@ return function draw() {
                 add();
               }}><Plus />{tr('Add', 'إضافة')}</button></div><p>{tr('Drag or use arrows to reorder. Product sections use your live catalogue.', 'اسحب أو استخدم الأسهم لترتيب الأقسام.')}</p>{each(theme.value.sections, (s, i) => <div key={i} className={classes("entity")} onDragOver={($event: any) => {
               $event.preventDefault();
-              true($event);
+              
             }} onDrop={($event: any) => {
               $event.preventDefault();
               move(theme.value.sections, drag.value, i);

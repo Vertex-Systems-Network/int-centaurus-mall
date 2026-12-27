@@ -17,7 +17,7 @@ const {preview,previewBag,theme,slug,selectedCollection,currencies,items,market,
 const $=s=>document.getElementById(s),t=(en,arabic)=>ar?arabic:en,esc=v=>String(v??'').replace(/[&<>"']/g,x=>'&#'+x.charCodeAt(0)+';')
 const markets={AE:['AED','United Arab Emirates','الإمارات'],SA:['SAR','Saudi Arabia','السعودية'],QA:['QAR','Qatar','قطر'],KW:['KWD','Kuwait','الكويت'],BH:['BHD','Bahrain','البحرين'],OM:['OMR','Oman','عُمان']}
 const name=m=>markets[m][ar?2:1],currency=markets[market][0],money=v=>'<bdi>'+currency+' '+v.toFixed(['KW','BH','OM'].includes(market)?3:2)+'</bdi>'
-const url=(code='',m=market,a=ar)=>(code?'/products/'+encodeURIComponent(code):'/')+'?market='+m+'&lang='+(a?'ar':'en')
+const url=(code='',m=market,a=ar)=>(code?'/products/'+encodeURIComponent(byId.get(code)?.handle||code):'/')+'?market='+m+'&lang='+(a?'ar':'en')
 const svg=d=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+d+'"/></svg>',heart=svg('M12 21 3 12C-3 4 7 0 12 7C17 0 27 4 21 12Z'),bag=svg('M4 7h16l1 15H3L4 7M8 9V6a4 4 0 018 0v3')
 const byId=new Map(items.map(x=>[x.sku,x])),panel=$('panel'),unique=a=>[...new Set(a)],key='icm-store-2-'+market
 let wish=new Set(),cart=new Map(),tag='',quantity=1

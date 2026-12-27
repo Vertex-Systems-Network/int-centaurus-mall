@@ -26,3 +26,15 @@ Use Node 24 and npm in this extracted folder. The standalone HTML and public/ind
 6. Run npm test for the API checks and npx wrangler deploy --dry-run for packaging. Tests use PGlite and a local timing comparison adapter. They do not verify external credentials or a deployed account.
 
 The starter stores one revision-controlled JSONB snapshot (2,000 SKUs and 2 million serialized JS characters maximum). Separate normalized inventory tables, atomic checkout reservations, public listings, marketing and coupons are future work. Active is an internal status only. No storefront or feed is published by this app.
+
+## Admin operations
+
+Use Products to add a product type, barcode, private custom fields and a unique lowercase URL handle. Previous handles (up to 20) redirect when saved in the editor. Keep SKUs stable for existing orders. Product sitemap lives at /sitemap.xml. Select product rows to preview and apply market-specific bulk prices.
+
+Collections supports up to ten All or Any conditions per rule. Rules evaluate on each storefront request, including market price and availability. Manual memberships remain separate.
+
+Inventory allocations are subdivisions of the market stock. Unassigned units are used first, followed by locations in order. Returns and cancellations replenish the unassigned pool. Transfers are immediate book transfers. The latest 40 movements are stored per SKU and market. History starts with new changes and is not a permanent audit trail.
+
+Media folders are library metadata. Batch deletion skips used items and never removes Drive files. Editing creates a new shared still image. Use Replace everywhere to switch product and design references.
+
+Order item editing is owner-only before dispatch. Review current prices, current shipping and discounts before confirming. A COD invoice is a printable order record. It does not calculate tax or issue a fiscal invoice. Customer notes are owner-only in the catalog snapshot. Marketing follow-up segments use latest order dates, including cancelled orders. No automatic email is sent. Keep exports containing private notes secure.
