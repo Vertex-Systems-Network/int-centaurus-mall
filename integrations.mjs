@@ -234,6 +234,10 @@ export async function jobs(sql,env){
 }
 export async function integration(req,env,sql){
  const url=new URL(req.url),route=url.pathname.split('/').pop(),kv=env.ICM_VAULT
+ if(route==='community'&&req.method==='GET'){
+ const [row]=await sql`SELECT config#>'{_connections,community}' AS packs FROM icm_catalog WHERE id=1`
+ return json((row?.packs||[]).map(p=>p.listing))
+ }
  if(route==='unsubscribe'){
  const key=url.searchParams.get('key')
  if(!/^[a-f0-9]{64}$/.test(key))return json({},400)

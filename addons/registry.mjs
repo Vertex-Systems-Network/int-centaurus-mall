@@ -1,3 +1,4 @@
+import {change} from './community.mjs'
 import {shipping,requirements} from './providers.mjs'
 export {shipping}
 const release=2
@@ -28,7 +29,7 @@ export async function serviceEnv(sql,original,config){
  return env
 }
 export function publicState(env,requirements){
- return {shipping:activeShipping(env)?.id||'manual',addons:shipping.map(({id,name})=>({id,name})),
+ return {packs:env.links.community||[],shipping:activeShipping(env)?.id||'manual',addons:shipping.map(({id,name})=>({id,name})),
  connections:Object.fromEntries(Object.entries(requirements).filter(([id])=>id!=='backups').map(([id,fields])=>{
  const link=env.links[id]
  return [id,{fields:link?.enabled?fields:[],version:link?(link.version||1):0,latest:release,installedAt:link?.installedAt,changedAt:link?.changedAt,changes:link?.changes||0,events:link?.events||[],saved:!!link?.ref,installed:!!link,enabled:!!link?.enabled,unavailable:env.unavailable.includes(id)}]
@@ -36,6 +37,12 @@ export function publicState(env,requirements){
 }
 export async function configure({env,sql,input,requirements,request}){
  const {provider:id,mode}=input
+ if(id==='community'&&mode==='community'){
+ const packs=change(env.links.community,input.report)
+ const [row]=await sql`UPDATE icm_catalog SET config=jsonb_set(config,'{_connections}',${JSON.stringify({...env.links,community:packs})}::jsonb),rev=rev+1,updated_at=now() WHERE id=1 AND coalesce(config->'_connections','{}'::jsonb)=${JSON.stringify(env.links)}::jsonb RETURNING rev`
+ if(!row)throw Error('Reload before changing reports')
+ return {rev:row.rev,message:'Community reports updated'}
+ }
  if(!Object.hasOwn(requirements,id)||id==='backups'||!['install','enable','disable','remove','save','update','preferences'].includes(mode))throw Error('Invalid service')
  const fields=requirements[id],p=addon(id),links={...env.links},prev=links[id]
 

@@ -109,7 +109,7 @@ return function draw() {
         }, {
           value: 'repeat',
           label: tr('Repeat buyers', 'عملاء متكررون')
- },{value:'vip',label:tr('5+ orders','٥ طلبات أو أكثر')},{value:'due',label:tr('Follow-up due','بحاجة للمتابعة')
+ },{value:'recent',label:tr('Ordered in 30 days','آخر ٣٠ يوماً')},{value:'lapsed',label:tr('Inactive 90 days','غير نشط ٩٠ يوماً')},{value:'loyal',label:tr('Repeat and active','متكرر ونشط')},{value:'vip',label:tr('5+ orders','٥ طلبات أو أكثر')},{value:'due',label:tr('Follow-up due','بحاجة للمتابعة')
         }]} onValueChange={($event: any) => {
           segment.value = $event;
         }} /> : null}{!customers.value ? <UiSelect value={status.value ?? ""} aria-label={l('Status')} items={[{

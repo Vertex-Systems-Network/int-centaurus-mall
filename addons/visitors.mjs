@@ -14,12 +14,12 @@ export async function record(req,env,sql,markets){
  if(!['page_view','view_item','add_to_cart','begin_checkout','purchase',...row.plugin.events||[]].includes(d.event))return reply({},400)
  const hash=async id=>(await sign(env.ADMIN_KEY,'traffic/'+id)).slice(0,20)
  const at=Date.now()
- const metadata={at,user:await hash(d.user),session:await hash(d.session),event:d.event,market:d.market,device:d.device,source:d.source}
+ const metadata={at,country:Object.hasOwn(markets,req.cf?.country)?req.cf.country:'Other',user:await hash(d.user),session:await hash(d.session),event:d.event,market:d.market,device:d.device,source:d.source}
  await kv.put(prefix+(9999999999999-at)+'/'+crypto.randomUUID(),'1',{metadata,expirationTtl:2592000})
  return reply({ok:true})
 }
 export async function visits(env){
  if(!env.links.visitors?.enabled||!env.ICM_VAULT)return reply({},404)
  const list=await env.ICM_VAULT.list({prefix,limit:1000})
- return reply({rows:list.keys.map(x=>x.metadata).filter(Boolean),more:!list.list_complete})
+ return reply({reports:(env.links.community||[]).filter(p=>p.enabled&&p.installed).map(p=>p.installed),rows:list.keys.map(x=>x.metadata).filter(Boolean),more:!list.list_complete})
 }

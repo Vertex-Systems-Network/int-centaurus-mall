@@ -97,9 +97,9 @@ function recovery(){
  }
  }catch{}
  const providers=Object.keys(tracking).filter(k=>tracking[k])
- if(events&&!navigator.globalPrivacyControl)providers.push(t('store analytics (30-day visitor and session IDs, device, source, market and actions)','تحليلات المتجر لمدة 30 يوماً'))
+ if(events&&!navigator.globalPrivacyControl)providers.push(t('store analytics (30-day visitor and session IDs, approximate country, device, source, market and actions)','تحليلات المتجر والبلد التقريبي لمدة 30 يوماً'))
  if(!providers.length)return
- const choice='icm-consent-'+JSON.stringify([tracking,events])
+ const choice='icm-consent-'+JSON.stringify([tracking,events,events?'country-v1':null])
  const box=document.createElement('div');box.className='note'
  const ask=()=>{
  box.replaceChildren(document.createTextNode(t('Share browsing and purchase events with ','مشاركة نشاط التصفح والشراء مع ')+providers.join(', ')+'? '))

@@ -142,7 +142,7 @@ export async function orders(request,sql,action){
  ), grouped AS (
  SELECT email,(jsonb_agg(buyer ORDER BY created_at DESC,id)->0) AS buyer,count(*)::int AS n,max(created_at) AS last_order FROM buyers
  GROUP BY email HAVING bool_or(strpos(lower(buyer::text),lower(${q}::text))>0))
- SELECT *,count(*) OVER()::int AS matches FROM grouped WHERE (NULLIF(${from},'')::date IS NULL OR last_order>=NULLIF(${from},'')::date) AND (NULLIF(${to},'')::date IS NULL OR last_order<NULLIF(${to},'')::date+1) AND (${segment}::text='' OR (${segment}='repeat' AND n>1) OR (${segment}='first' AND n=1) OR (${segment}='due' AND last_order<=now()-make_interval(days=>coalesce((SELECT (config->>'followDays')::int FROM icm_catalog WHERE id=1),30))) OR (${segment}='vip' AND n>=5)) ORDER BY last_order DESC,email LIMIT 50 OFFSET ${start}`
+ SELECT *,count(*) OVER()::int AS matches FROM grouped WHERE (NULLIF(${from},'')::date IS NULL OR last_order>=NULLIF(${from},'')::date) AND (NULLIF(${to},'')::date IS NULL OR last_order<NULLIF(${to},'')::date+1) AND (${segment}::text='' OR (${segment}='recent' AND last_order>=now()-interval '30 days') OR (${segment}='lapsed' AND last_order<now()-interval '90 days') OR (${segment}='loyal' AND n>1 AND last_order>=now()-interval '30 days') OR (${segment}='repeat' AND n>1) OR (${segment}='first' AND n=1) OR (${segment}='due' AND last_order<=now()-make_interval(days=>coalesce((SELECT (config->>'followDays')::int FROM icm_catalog WHERE id=1),30))) OR (${segment}='vip' AND n>=5)) ORDER BY last_order DESC,email LIMIT 50 OFFSET ${start}`
  return result(rows)
  }
  if(view==='Orders')return result(await sql`SELECT id,created_at,status,details,count(*) OVER()::int AS matches FROM icm_orders
