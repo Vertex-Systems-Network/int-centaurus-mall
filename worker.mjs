@@ -9,10 +9,21 @@ export async function handle(req,env,sql){
  if(!user)return reply({},401)
  const path=new URL(req.url).pathname
  if(path==='/api/drive'||path==='/api/team')return manage(req,env,sql,user)
+ if(path==='/api/manual'&&user.role==='Owner'&&req.method==='POST'){
+ const res=await orders(req,sql,'manual')
+ if(res.ok)await log(sql,user,'Created manual order')
+ return res
+ }
  if(path==='/api/orders'){
  const data=req.method==='POST'?await req.clone().json().catch(()=>null):null
  const write=req.method!=='GET'&&data?.action!=='search'
- if(write&&user.role!=='Owner'&&(user.role!=='Fulfillment'||['refund','address','reprice','amend'].includes(data?.action)))return reply({error:'Permission denied'},403)
+ if(user.role!=='Owner'){
+ if(new URL(req.url).searchParams.get('view')==='business'||String(data?.view)==='business')return reply({},403)
+ if(write){
+ const action=data?.action||'status'
+ if(data?.action==='status'||!user.actions?.includes(action)||!['status','ship','fulfillment','address'].includes(action))return reply({error:'Permission denied'},403)
+ }
+ }
  const res=await orders(req,sql,'orders')
  if(res.ok&&write)await log(sql,user,'Order '+String(data.id).slice(0,8)+' · '+(data.action||data.status))
  return res
@@ -34,6 +45,7 @@ export async function handle(req,env,sql){
  let cfg
  try{cfg=body.config?settings(body.config):null}catch(e){return reply({error:e.message},400)}
  const [d]=await sql`UPDATE icm_catalog SET config=COALESCE(${cfg?JSON.stringify(cfg):null}::jsonb,config),items=${JSON.stringify(body.rows)}::jsonb,rev=rev+1,updated_at=now() WHERE id=1 AND rev=${body.rev} RETURNING rev`
+ if(d)await log(sql,user,'Saved catalogue · revision '+d.rev)
  return d?reply(d):reply({},409)
 }
 export default {async fetch(req,env){

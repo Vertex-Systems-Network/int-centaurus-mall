@@ -14,14 +14,16 @@ export function checkExtra(p,paths){
  names.add(name.trim().toLowerCase())
  }
  for(const a of Object.values(p.prices||{})){
+ if(a.cost!=null&&(!Number.isFinite(a.cost)||a.cost<0||a.cost>=1e9))throw Error('Invalid unit cost')
  const bins=a.locations||[]
+ if(!list(a.transit??[],50)||(a.transit||[]).some(t=>!text(t.id,50)||!text(t.from,60)||!text(t.tracking,70)||!bins.some(b=>b.name===t.to)||!Number.isInteger(t.units)||t.units<=0||t.units>9999999))throw Error('Keep transfer destinations until receipt')
  if(!list(bins,25)||bins.some(b=>!text(b.name,60)||!b.name.trim()||!Number.isSafeInteger(b.qty)||b.qty<0)||new Set(bins.map(b=>b.name.trim().toLowerCase())).size!==bins.length||allocated(a)>a.stock)throw Error('Locations must be unique and fit within market stock')
  if(!list(a.movements||[],40)||(a.movements||[]).some(m=>!text(m.reason,150)||!Number.isInteger(m.change)||!Number.isInteger(m.balance)||!text(m.at,32)))throw Error('Invalid stock history')
  }
 }
 export function advancedConfig(a){
  const rules=a.rules??[],profiles=a.profiles??[]
- const invalid=r=>!['brand','kind','category','tags','title','stock','price'].includes(r.field)||!['is','contains','above','below'].includes(r.op)||!text(r.value,120)||!r.value.trim()||(['stock','price'].includes(r.field)?!['above','below'].includes(r.op)||!Number.isFinite(+r.value):!['is','contains'].includes(r.op))
+ const invalid=r=>!['brand','kind','category','tags','title','stock','price','attribute'].includes(r.field)||r.field==='attribute'&&(!text(r.key,60)||!r.key.trim())||!['is','contains','above','below'].includes(r.op)||!text(r.value,120)||!r.value.trim()||(['stock','price'].includes(r.field)?!['above','below'].includes(r.op)||!Number.isFinite(+r.value):!['is','contains'].includes(r.op))
  if(!list(rules,60)||new Set(rules.map(r=>r.name.trim().toLowerCase())).size!==rules.length||rules.some(r=>!text(r.name,70)||!r.name.trim()||r.name.includes(',')||!list(r.more??[],9)||![undefined,'All','Any'].includes(r.mode)||[r,...r.more||[]].some(invalid)))throw Error('Check automatic collection rules')
  if(!list(profiles,2000)||profiles.some(p=>!text(p.email,300)||!p.email.includes('@')||!text(p.note,1000)||!text(p.labels,200)))throw Error('Invalid customer profile')
  const days=a.followDays??30
@@ -39,7 +41,7 @@ function test(p,r,m){
  return r.op==='above'?n>+r.value:n<+r.value
  }
  const val=r.value.trim().toLowerCase()
- return [p[r.field]||''].flat().some(s=>r.op==='is'?s.toLowerCase()===val:s.toLowerCase().includes(val))
+ return [r.field==='attribute'?p.attributes?.find(a=>a.name.toLowerCase()===r.key.trim().toLowerCase())?.value||'':p[r.field]||''].flat().some(s=>r.op==='is'?s.toLowerCase()===val:s.toLowerCase().includes(val))
 }
 export const allocated=p=>(p.locations||[]).reduce((n,b)=>n+b.qty,0)
 export function move(p,change,reason){
@@ -54,6 +56,8 @@ export function move(p,change,reason){
 }
 export function reconcile(next,previous){
  const map=new Map(previous.map(p=>[p.sku,p]))
+ const remaining=new Map(next.map(p=>[p.sku,p]))
+ for(const p of previous)for(const [m,a] of Object.entries(p.prices))if(a.transit?.length&&!remaining.get(p.sku)?.prices[m])throw Error('Receive pending transfers before removing a SKU or market.')
  for(const p of next){
  const old=map.get(p.sku)
  if(old?.handle&&old.handle!==p.handle)p.aliases=[...new Set([...(p.aliases||[]),old.handle])].filter(v=>v!==p.handle)

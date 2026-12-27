@@ -1,9 +1,10 @@
+import {business,taxes,reward,eligible,costed} from './business.mjs'
 import {advancedConfig,move} from './advanced.mjs'
 import {design} from './design.mjs'
 import {markets,digits} from './shared.mjs'
 export const stages={Pending:['Confirmed','Cancelled'],Confirmed:['Shipped','Cancelled'],Shipped:['Delivered','Returned'],Delivered:['Returned'],Cancelled:[],Returned:[]}
 export function settings(a={}){
- const out=advancedConfig(a)
+ const out=advancedConfig(a);out.business=business(a.business)
  const views=a.views??[]
  if(!Array.isArray(views)||views.length>60)throw Error('Maximum 60 saved views')
  out.views=views.map(v=>{
@@ -54,13 +55,16 @@ export function settings(a={}){
  if(new Set(out.campaigns.map(c=>c.slug)).size!==out.campaigns.length||out.campaigns.length>200)throw Error('Use unique campaign identifiers, up to 200.')
  out.deals=(a.deals||[]).map(d=>{
  let code=String(d.code).trim().toUpperCase()
- if(!/^[A-Z0-9_-]{2,32}$/.test(code)||!Object.hasOwn(markets,d.market)||!['Percent','Fixed','Shipping'].includes(d.type)||!Number.isFinite(d.value)||d.value<0||d.value>999999||d.type!=='Shipping'&&!d.value||d.type==='Percent'&&d.value>100||!Number.isFinite(d.min)||d.min<0||d.expiry&&!/^\d{4}-\d\d-\d\d$/.test(d.expiry))throw Error('Check discount '+code)
+ if(!/^[A-Z0-9_-]{2,32}$/.test(code)||!Object.hasOwn(markets,d.market)||!['Percent','Fixed','Shipping','BuyGet'].includes(d.type)||!Number.isFinite(d.value)||d.value<0||d.value>999999||d.type!=='Shipping'&&!d.value||d.type==='Percent'&&d.value>100||!Number.isFinite(d.min)||d.min<0||d.expiry&&!/^\d{4}-\d\d-\d\d$/.test(d.expiry))throw Error('Check discount '+code)
  const start=d.start??'',expiry=d.expiry??'',skus=d.skus??[],minQty=d.minQty??1
  for(const date of [start,expiry])if(typeof date!=='string'||date&&(!/^\d{4}-\d{2}-\d{2}$/.test(date)||!Number.isFinite(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date))throw Error('Check discount dates · '+code)
  if(start&&expiry&&start>expiry)throw Error('Start date must be before expiry · '+code)
  if(!Number.isInteger(minQty)||minQty<1||minQty>5940)throw Error('Check minimum quantity · '+code)
  if(!Array.isArray(skus)||skus.length>2000||skus.some(s=>typeof s!=='string'||!/^[a-z0-9][a-z0-9._-]{0,63}$/i.test(s)))throw Error('Invalid discount SKUs')
- return {code,automatic:!!d.automatic,type:d.type,market:d.market,min:d.min,value:d.value,start,expiry,skus:[...new Set(skus)],minQty,enabled:!!d.enabled}
+ const limit=d.limit||0,buy=d.buy??1,free=d.free??1
+ if(![limit,buy,free].every(Number.isSafeInteger)||limit<0||buy<1||free<1||buy+free>5940)throw Error('Check coupon limits and quantities')
+ if(d.credit&&(d.automatic||d.type!=='Fixed'||d.min||d.skus?.length||limit||d.value!==Number(d.value.toFixed(digits(d.market)))))throw Error('Credit codes must use a fixed market amount without restrictions')
+ return {credit:!!d.credit,limit,buy,free,code,automatic:!!d.automatic,type:d.type,market:d.market,min:d.min,value:d.value,start,expiry,skus:[...new Set(skus)],minQty,enabled:!!d.enabled}
  })
  if(new Set(out.deals.map(d=>d.code+'-'+d.market)).size!==out.deals.length)throw Error('Duplicate code for this market')
  return out
@@ -87,12 +91,13 @@ export function quote(input,items,config){
  const eligible=d.skus?.length?lines.filter(l=>d.skus.includes(l.sku)):lines
  if(eligible.reduce((n,l)=>n+l.n,0)<(d.minQty??1))continue
  const basis=round(eligible.reduce((sum,l)=>sum+l.price*l.n,0))
- const value=round(d.type==='Shipping'?shipping:d.type==='Percent'?basis*d.value/100:Math.min(d.value,basis))
+ if(d.type==='BuyGet'&&eligible.reduce((s,l)=>s+l.n,0)<d.buy+d.free)continue
+ const value=round(d.type==='BuyGet'?reward(eligible,d.buy,d.free):d.type==='Shipping'?shipping:d.type==='Percent'?basis*d.value/100:Math.min(d.value,basis))
  matched=true
  if(value>discount){discount=value;code=d.code}
  }
  if(manual&&!matched)throw Error('Code unavailable for this order.')
- return {market:m,lines,subtotal,shipping,code,discount,total:round(subtotal+shipping-discount)}
+ return taxes({market:m,lines,subtotal,shipping,code,discount,total:round(subtotal+shipping-discount)},config)
 }
 export async function orders(request,sql,action){
  const result=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}})
@@ -109,6 +114,17 @@ export async function orders(request,sql,action){
  if(!Number.isSafeInteger(start)||start<0)return result({},400)
  const view=params.get('view'),q=(params.get('q')||'').trim(),status=params.get('status')||'',market=params.get('market')||'',email=params.get('email')||''
  if(q.length>300||email.length>300||status&&!Object.hasOwn(stages,status)||market&&!Object.hasOwn(markets,market))return result({},400)
+ if(view==='business'){
+ const resultRows=await sql`WITH delivered AS (SELECT details AS d,created_at FROM icm_orders WHERE status='Delivered')
+ SELECT d->>'market' AS market, to_char(created_at,'YYYY-MM') AS period, count(*)::int AS orders,
+ sum((d->>'total')::numeric) AS sales,sum(coalesce((d->>'vat')::numeric,0)) AS tax,
+ sum((d->>'shipping')::numeric) AS shipping,sum((SELECT sum((x->>'cost')::numeric*(x->>'n')::int) FROM jsonb_array_elements(d->'lines') x)) AS cost,
+ count(*) FILTER(WHERE EXISTS(SELECT 1 FROM jsonb_array_elements(d->'lines') x WHERE x->>'cost' IS NULL OR x ? 'returned'))::int AS incomplete
+ FROM delivered GROUP BY 1,2 ORDER BY 2 DESC,1`
+ const rewards=await sql`SELECT lower(details#>>'{buyer,email}') AS email,details->>'market' AS market,sum((details->>'points')::int)::int AS points FROM icm_orders WHERE status='Delivered' AND NOT EXISTS(SELECT 1 FROM jsonb_array_elements(details->'lines') x WHERE x ? 'returned') GROUP BY 1,2 HAVING sum((details->>'points')::int)>0 ORDER BY 3 DESC LIMIT 1000`
+ const spent=await sql`SELECT details->>'market' AS market,details->>'code' AS code,sum((details->>'discount')::numeric) AS used FROM icm_orders WHERE status<>'Cancelled' AND details->>'code'<>'' GROUP BY 1,2`
+ return result({resultRows,rewards,spent})
+ }
  if(view==='summary'){
  const totals=await sql`SELECT details->>'market' AS market,status,count(*)::int AS n,sum((details->>'total')::numeric)::text AS amount FROM icm_orders GROUP BY 1,2 ORDER BY 1,2`
  const recent=await sql`SELECT id,created_at,status,details FROM icm_orders ORDER BY created_at DESC,id LIMIT 5`
@@ -139,6 +155,28 @@ export async function orders(request,sql,action){
  const [old]=await sql`SELECT status,details FROM icm_orders WHERE id::text=${input.id}`
  if(!old)return stale()
  const details=old.details
+ if(['ship','receive'].includes(input.action)){
+ const shipping=input.action==='ship'
+ if(old.status!==(shipping?'Confirmed':'Delivered')||input.version!==(details.version||0))return stale()
+ const i=input.index,n=input.units,line=details.lines[i]
+ if(!Number.isInteger(i)||!line||!Number.isSafeInteger(n)||n<=0||typeof input.ref!=='string'||!input.ref.trim()||input.ref.length>120)return result({error:'Check units and reference'},400)
+ const key=shipping?'shipped':'returned'
+ if((line[key]||0)+n>line.n)return result({error:'Too many units'},400)
+ line[key]=(line[key]||0)+n
+ if(!shipping){
+ const a=items.find(p=>p.sku===line.sku)?.prices[details.market]
+ if(!a||a.stock+n>9999999)return result({error:'Check return stock'},400)
+ move(a,n,'Return · '+input.id.slice(0,8))
+ }
+ const status=details.lines.every(l=>l[key]===l.n)?shipping?'Shipped':'Returned':old.status
+ const history=[...details.history||[],{status:key+' · '+line.sku+' × '+n+' · '+input.ref,at:new Date().toISOString()}]
+ const next={...details,history,version:input.version+1}
+ const change=await sql`WITH locked AS (SELECT id FROM icm_catalog WHERE id=1 AND rev=${rev} FOR UPDATE),
+ changed AS (UPDATE icm_orders SET details=${JSON.stringify(next)}::jsonb,status=${status},updated_at=now() WHERE id::text=${input.id} AND status=${old.status} AND coalesce((details->>'version')::int,0)=${input.version} AND EXISTS(SELECT 1 FROM locked) RETURNING id)
+ UPDATE icm_catalog SET rev=rev+1,items=${JSON.stringify(items)}::jsonb,updated_at=now() WHERE id=1 AND EXISTS(SELECT 1 FROM changed) RETURNING rev`
+ return change.length?result({details:next,status}):stale()
+ }
+ if(details.lines.some(l=>l.shipped)&&(input.status==='Cancelled'||['reprice','amend','address'].includes(input.action)))return result({error:'Shipment already started'},409)
  if(['reprice','amend'].includes(input.action)){
  if(!['Pending','Confirmed'].includes(old.status)||input.version!==(details.version||0))return stale()
  const original=new Map()
@@ -150,7 +188,7 @@ export async function orders(request,sql,action){
  }
  let updated
  const temporary=structuredClone(items)
- try{updated=quote({market:details.market,lines:input.lines,code:input.code},temporary,settings(state.config))}
+ try{updated=quote({market:details.market,lines:input.lines,code:input.code},temporary,settings(await eligible(sql,state,details.market,input.id)))}
  catch(err){return result({error:err.message},400)}
  if(input.action==='reprice')return result(updated)
  if(JSON.stringify(input.preview)!==JSON.stringify(updated))return stale()
@@ -163,7 +201,7 @@ export async function orders(request,sql,action){
  if(target!==a.stock)move(a,target-a.stock,'Order edit · '+input.id.slice(0,8))
  }
  const history=[...details.history||[],{status:'Items updated · '+details.total+' → '+updated.total,at:new Date().toISOString()}]
- const next={...details,...updated,history,version:input.version+1}
+ const next={...details,...costed(updated,items,state.config||{}),history,version:input.version+1}
  const saved=await sql`WITH locked AS (SELECT id FROM icm_catalog WHERE id=1 AND rev=${rev} FOR UPDATE),
  changed AS (UPDATE icm_orders SET details=${JSON.stringify(next)}::jsonb,updated_at=now() WHERE id::text=${input.id} AND status=${old.status} AND details=${JSON.stringify(details)}::jsonb AND EXISTS(SELECT 1 FROM locked) RETURNING id)
  UPDATE icm_catalog SET rev=rev+1,items=${JSON.stringify(items)}::jsonb,updated_at=now() WHERE id=1 AND EXISTS(SELECT 1 FROM changed) RETURNING rev`
@@ -196,21 +234,21 @@ export async function orders(request,sql,action){
  const saved=await sql`UPDATE icm_orders SET details=${JSON.stringify(next)}::jsonb,updated_at=now() WHERE id::text=${input.id} AND details=${JSON.stringify(details)}::jsonb RETURNING details`
  return saved.length?result(saved[0]):stale()
  }
- if(!stages[old.status]?.includes(input.status))return stale()
+ if(input.action||!stages[old.status]?.includes(input.status))return stale()
  const event={status:input.status,at:new Date().toISOString()}
 
  if(['Cancelled','Returned'].includes(input.status)){
  for(const x of old.details.lines){
  let p=items.find(r=>r.sku===x.sku)?.prices[old.details.market]
- if(!p||p.stock+x.n>9999999)return result({error:'Restore SKU and market before restocking.'},409)
- move(p,x.n,input.status+' · '+input.id.slice(0,8))
+ if(!p||p.stock+x.n-(x.returned||0)>9999999)return result({error:'Restore SKU and market before restocking.'},409)
+ move(p,x.n-(x.returned||0),input.status+' · '+input.id.slice(0,8))
  }}
  const updated=await sql`WITH changed AS (UPDATE icm_catalog SET rev=rev+1,items=${JSON.stringify(items)}::jsonb,updated_at=now() WHERE id=1 AND rev=${rev} RETURNING id)
  UPDATE icm_orders SET status=${input.status},details=jsonb_set(details,'{history}',COALESCE(details->'history','[]'::jsonb)||${JSON.stringify([event])}::jsonb),updated_at=now() WHERE id::text=${input.id} AND status=${old.status} AND EXISTS(SELECT 1 FROM changed) RETURNING id`
  return updated.length?result({ok:true}):stale()
  }
  let q
- try{q=quote(input,items,settings(state.config))}catch(e){return result({error:e.message},400)}
+ try{q=quote(input,items,settings(await eligible(sql,state,input.market)))}catch(e){return result({error:e.message},400)}
  if(action==='quote')return result(q)
  if(input.total!==q.total)return stale()
  const buyer={}
@@ -221,7 +259,9 @@ export async function orders(request,sql,action){
  }
  if(!/^\+?[0-9 -]{7,21}$/.test(buyer.phone)||!/^\S+@\S+\.\S+$/.test(buyer.email)||!/^([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i.test(input.id))return result({error:'Check contact details.'},400)
  const campaign=state.config?.campaigns?.find(c=>c.enabled&&c.slug===input.campaign&&c.market===q.market)?.slug||''
- const written=await sql`WITH changed AS (UPDATE icm_catalog SET rev=rev+1,items=${JSON.stringify(items)}::jsonb,updated_at=now() WHERE id=1 AND rev=${rev} AND NOT EXISTS(SELECT 1 FROM icm_orders WHERE id=${input.id}::uuid) RETURNING id)
- INSERT INTO icm_orders(id,details) SELECT ${input.id}::uuid,${JSON.stringify({...q,buyer,campaign})}::jsonb FROM changed RETURNING id`
+ const manual=action==='manual'
+ const nextCfg=manual?{...state.config,business:{...state.config.business,drafts:(state.config.business?.drafts||[]).filter(d=>d.id!==input.id)}}:null
+ const written=await sql`WITH changed AS (UPDATE icm_catalog SET config=coalesce(${nextCfg?JSON.stringify(nextCfg):null}::jsonb,config),rev=rev+1,items=${JSON.stringify(items)}::jsonb,updated_at=now() WHERE id=1 AND rev=${rev} AND NOT EXISTS(SELECT 1 FROM icm_orders WHERE id=${input.id}::uuid) RETURNING id)
+ INSERT INTO icm_orders(id,details) SELECT ${input.id}::uuid,${JSON.stringify({...costed(q,items,state.config||{}),buyer,campaign,manual})}::jsonb FROM changed RETURNING id`
  return written.length?result({id:written[0].id}):stale()
 }

@@ -32,7 +32,7 @@ export default {async fetch(request,env){
  try{
  const sql=neon(env.DATABASE_URL)
  if(pathname==='/api/session')return await session(request,env,sql)
- if(['/api/catalog','/api/orders','/api/team','/api/drive'].includes(pathname))return await handle(request,env,sql)
+ if(['/api/manual','/api/catalog','/api/orders','/api/team','/api/drive'].includes(pathname))return await handle(request,env,sql)
  if(['/api/quote','/api/checkout'].includes(pathname)){
  if(request.headers.get('origin')!==url.origin||!request.headers.get('content-type')?.startsWith('application/json'))return Response.json({},{status:403})
  return await orders(request,sql,pathname.slice(5))
@@ -52,7 +52,11 @@ export default {async fetch(request,env){
  const pref=(request.headers.get('cookie')||'').match(/(?:^|; *)icm_pref=(AE|SA|QA|OM|KW|BH)-(ar|en)(?:;|$)/)
  if(pref){if(!url.searchParams.has('market'))url.searchParams.set('market',pref[1]);if(!url.searchParams.has('lang'))url.searchParams.set('lang',pref[2])}
  const result=storefront(url,d.items,shop,settings(d.config))
- return new Response(request.method==='HEAD'?null:result.body,{headers,status:result.status})
+ const responseHeaders={...headers}
+ if(Object.values(d.config?.business?.pixels||{}).some(Boolean)){
+ responseHeaders['Content-Security-Policy']=headers['Content-Security-Policy'].replace("script-src 'unsafe-inline'","script-src 'unsafe-inline' https://www.googletagmanager.com https://connect.facebook.net https://analytics.tiktok.com").replace("connect-src 'self'","connect-src 'self' https://*.google-analytics.com https://*.analytics.google.com https://www.facebook.com https://connect.facebook.net https://analytics.tiktok.com https://business-api.tiktok.com")
+ }
+ return new Response(request.method==='HEAD'?null:result.body,{headers:responseHeaders,status:result.status})
  }
  return new Response('Not found',{status:404})
  }catch{return Response.json({error:'Store temporarily unavailable.'},{status:503})}

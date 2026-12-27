@@ -9,22 +9,23 @@ export const Specifications=observer(function Specifications({p,rows,ar}){
  return <section className="box toolkit"><h2>{ar?'مواصفات المنتج':'Product specifications'}</h2>
  <Facet label={ar?'نوع المنتج':'Product type'} items={rows.map(r=>r.kind)} single values={p.kind?[p.kind]:[]} change={v=>p.kind=v[0]||''} ar={ar}/>
  <label>Barcode / GTIN<input maxLength={90} value={p.barcode||''} onChange={e=>p.barcode=e.target.value}/></label>
+ <h3>Unit cost & margin</h3>{Object.entries(p.prices).map(([m,a]:any)=>{const price=a.sale||a.price;return <label key={m}>{markets[m]} · {price>0&&a.cost!=null?((price-a.cost)/price*100).toFixed(1)+'%':'—'}<input type="number" min={0} step="any" value={a.cost??''} onChange={e=>a.cost=e.target.value===''?null:Number(e.target.value)}/></label>})}
  {(p.attributes||[]).map((x,i)=><div className="toolrow" key={i}><label>Field<input required maxLength={60} value={x.name} onChange={e=>x.name=e.target.value}/></label><label>Value<input required maxLength={300} value={x.value} onChange={e=>x.value=e.target.value}/></label><button type="button" aria-label="Remove field" onClick={()=>p.attributes.splice(i,1)}>×</button></div>)}
  <button type="button" disabled={p.attributes?.length>=24} onClick={()=>p.attributes=[...p.attributes||[],{name:'',value:''}]}>{ar?'إضافة حقل':'+ Custom field'}</button>
  </section>
 })
 function Condition({r,set}){
  const numeric=['stock','price'].includes(r.field)
- return <div className="toolrow"><UiSelect items={['category','brand','tags','kind','title','price','stock']} value={r.field} onValueChange={field=>set({...r,field,value:'',op:['stock','price'].includes(field)?'above':'is'})}/>
+ return <div className="toolrow"><UiSelect items={['category','brand','tags','kind','title','price','stock','attribute']} value={r.field} onValueChange={field=>set({...r,field,value:'',op:['stock','price'].includes(field)?'above':'is'})}/>
  <UiSelect items={numeric?['above','below']:['is','contains']} value={r.op} onValueChange={op=>set({...r,op})}/>
- <input aria-label="Rule value" required maxLength={120} type={numeric?'number':'text'} step="any" value={r.value} onChange={e=>set({...r,value:e.target.value})}/></div>
+  {r.field==='attribute'&&<input maxLength={60} placeholder="Custom field name" required value={r.key||''} onChange={e=>set({...r,key:e.target.value})}/>}<input aria-label="Rule value"  required maxLength={120} type={numeric?'number':'text'} step="any" value={r.value} onChange={e=>set({...r,value:e.target.value})}/></div>
 }
 export const Rules=observer(function Rules({rows,market,cfg,save,ar}){
  const [r,set]=useState({name:'',field:'category',op:'is',value:''})
  const count=x=>rows.filter(p=>matches(p,x,market)).length
  return <details className="toolkit"><summary>{ar?'مجموعات تلقائية':'Automatic collections'} · {cfg.rules.length}</summary>
  <p>Membership updates with each product and stock change. Preview for {market} includes drafts.</p>
- {cfg.rules.map((x,i)=><div className="line" key={x.name}><span><b>{x.name}</b> · {[x,...x.more||[]].map(c=>[c.field,c.op,c.value].join(' ')).join(x.mode==='Any'?' OR ':' AND ')} · {count(x)} SKUs</span><button type="button" onClick={()=>set({...x})}>Edit</button><button className="danger" onClick={()=>confirm('Remove this rule?')&&save(cfg.rules.filter((_,j)=>i!==j))}>Remove</button></div>)}
+ {cfg.rules.map((x,i)=><div className="line" key={x.name}><span><b>{x.name}</b> · {[x,...x.more||[]].map(c=>[c.field==='attribute'?c.key:c.field,c.op,c.value].join(' ')).join(x.mode==='Any'?' OR ':' AND ')} · {count(x)} SKUs</span><button type="button" onClick={()=>set({...x})}>Edit</button><button className="danger" onClick={()=>confirm('Remove this rule?')&&save(cfg.rules.filter((_,j)=>i!==j))}>Remove</button></div>)}
  <form className="toolkit" onSubmit={e=>{e.preventDefault();save([...cfg.rules.filter(x=>x.name!==r.name.trim()),{...r,name:r.name.trim()}])}}>
  <label>Collection name<input maxLength={70} value={r.name} required onChange={e=>set({...r,name:e.target.value})}/></label>
  <label>Match conditions<UiSelect value={r.mode||'All'} items={['All','Any']} onValueChange={mode=>set({...r,mode})}/></label>
@@ -34,6 +35,7 @@ export const Rules=observer(function Rules({rows,market,cfg,save,ar}){
  <button className="primary">{cfg.rules.some(x=>x.name===r.name.trim())?'Update rule':'Save rule'} · {r.value?count(r):0} SKUs</button></form></details>
 })
 export const Locations=observer(function Locations({rows,market,save,dirty,ar}){
+ const [tracking,track]=useState('')
  const [from,origin]=useState(''),[to,dest]=useState(''),[units,amount]=useState(1)
  const [sku,pick]=useState(''),[q,set]=useState(''),[bins,edit]=useState(null)
  const options=rows.filter(p=>p.prices[market]&&[p.sku,p.title].join(' ').toLowerCase().includes(q.toLowerCase()))
@@ -54,16 +56,22 @@ export const Locations=observer(function Locations({rows,market,save,dirty,ar}){
  <label>Transfer units<input type="number" min={1} value={units} onChange={e=>amount(+e.target.value)}/></label>
  <button disabled={dirty||!from||!to||from===to||!Number.isInteger(units)||units<1||!(list.find(b=>b.name===from)?.qty>=units)||!list.some(b=>b.name===to)} onClick={()=>{
  if(confirm('Move '+units+' units from '+from+' to '+to+' now?'))save(sku,list.map(b=>({...b,qty:b.qty+(b.name===from?-units:b.name===to?units:0)})),units+' · '+from+' → '+to)
- }}>Transfer now</button></details>}
+ }}>Transfer now</button>
+ <label>Transfer tracking reference<input maxLength={70} value={tracking} onChange={e=>track(e.target.value)}/></label>
+ <button disabled={dirty||!tracking.trim()||!from||!to||from===to||!Number.isInteger(units)||units<1||!(list.find(b=>b.name===from)?.qty>=units)||!list.some(b=>b.name===to)} onClick={()=>{
+ if(confirm('Dispatch and remove these units from sellable stock?'))save(sku,list.map(b=>b.name===from?{...b,qty:b.qty-units}:b),'Dispatch · '+tracking,{delta:-units,transit:[...a.transit||[],{id:crypto.randomUUID(),from,to,units,tracking}]})
+ }}>Dispatch transfer</button></details>}
+ {(a.transit||[]).map(t=><div className="line" key={t.id}>{t.from} → {t.to} · {t.units} in transit · {t.tracking}
+ <button disabled={!!bins||dirty} onClick={()=>{if(confirm('Receive '+t.units+' at '+t.to+'?'))save(sku,list.map(b=>b.name===t.to?{...b,qty:b.qty+t.units}:b),'Receive · '+t.tracking,{delta:t.units,transit:a.transit.filter(x=>x.id!==t.id)})}}>Receive transfer</button></div>)}
  {dirty&&<small>Save stock adjustments first.</small>}
  {(a.movements||[]).map((m,i)=><div className="line" key={i}><span>{new Date(m.at).toLocaleString()} · {m.reason}</span><strong>{m.change>0?'+':''}{m.change} → {m.balance}</strong></div>)}</>}
  </details>
 })
-export function CustomerFile({email,cfg,save}){
+export function CustomerFile({email,cfg,save,buyer}){
  const [p,set]=useState(()=>({...cfg.profiles.find(v=>v.email===email)||{email,labels:'',note:''}}))
  return <details className="toolkit"><summary>Customer profile · {email}</summary><label>Labels<input maxLength={200} value={p.labels} onChange={e=>set({...p,labels:e.target.value})}/></label>
  <label>Private notes<textarea maxLength={1000} value={p.note} onChange={e=>set({...p,note:e.target.value})}/></label>
- <button onClick={()=>save([...cfg.profiles.filter(v=>v.email!==email),...p.labels||p.note?[p]:[]])}>Save profile</button></details>
+ <button onClick={()=>save([...cfg.profiles.filter(v=>v.email!==email),...p.labels||p.note?[p]:[]])}>Save profile</button>{cfg.business.template&&<a href={'mailto:'+encodeURIComponent(email)+'?body='+encodeURIComponent(cfg.business.template.replaceAll('{name}',buyer?.name||'').replaceAll('{store}',cfg.name))}>Prepare follow-up email</a>}</details>
 }
 export function Delivery({order,api,done,disabled}){
  const [buyer,set]=useState({...order.details.buyer}),[busy,wait]=useState(false),[error,warn]=useState('')

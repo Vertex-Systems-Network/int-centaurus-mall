@@ -106,3 +106,15 @@ assert.deepEqual(changedLink[0].aliases,['old-link'])
 assert.ok(sitemap(new URL('https://example.org'),changedLink,settings()).includes('/products/new-link'))
 assert.throws(()=>validate([{...optimized,handle:'invalid/slug'}]))
 console.log('Allocation, collection conditions, redirects and sitemap checks passed')
+import {reward,taxes,purchase} from './business.mjs'
+assert.equal(reward([{n:2,price:30},{n:1,price:9}],2,1),9)
+assert.equal(calc({type:'BuyGet',buy:1,free:1}).discount,20)
+assert.equal(taxes({total:100,market:'AE'},{business:{tax:{AE:{rate:5,included:false}}}}).total,105)
+assert.equal(taxes({total:105,market:'AE'},{business:{tax:{AE:{rate:5,included:true}}}}).vat,5)
+const po={market:'AE',sku:'TEST',qty:2,cost:5,status:'Ordered'}
+const inventory=[{sku:'TEST',prices:{AE:{stock:2,cost:15}}}]
+purchase(inventory,po)
+assert.equal(inventory[0].prices.AE.cost,10)
+assert.throws(()=>purchase(inventory,po))
+assert.equal(matches({attributes:[{name:'Fabric',value:'Wool'}]},{field:'attribute',key:'fabric',op:'is',value:'wool'},'AE'),true)
+console.log('Buy/get, VAT arithmetic, receiving and metafield rule checks passed')

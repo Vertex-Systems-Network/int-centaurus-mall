@@ -25,7 +25,10 @@ export async function identity(req,env,sql){
  const [row]=await sql`SELECT to_jsonb(s)->>'staff_id' AS staff_id FROM icm_sessions s WHERE token_hash=${hash} AND expires_at>now()`
  if(row?.staff_id){
  const [person]=await sql`SELECT name,role FROM icm_staff WHERE id=${row.staff_id}::uuid AND enabled`
- return person?{...person,hash}:null
+ if(!person)return null
+ const [store]=await sql`SELECT config#>'{business,permissions}' AS permissions FROM icm_catalog WHERE id=1`
+ const custom=store?.permissions?.find(p=>p.id===row.staff_id)
+ return {...person,hash,actions:custom?.actions??(person.role==='Fulfillment'?['fulfillment','ship','status']:[])}
  }
  if(!row)return null
  return {name:row.name??'Owner',role:row.role??'Owner',hash}
@@ -86,7 +89,9 @@ export async function manage(req,env,sql,user){
  if(!await ready(sql))return reply({error:'Staff access and activity history are waiting for the database migration.'},503)
  if(req.method==='GET'){
  const people=await sql`SELECT id,name,role,enabled,created_at FROM icm_staff ORDER BY created_at DESC`
- const events=await sql`SELECT actor,action,created_at FROM icm_activity ORDER BY id DESC LIMIT 100`
+ const offset=Number(new URL(req.url).searchParams.get('offset')||0)
+ if(!Number.isSafeInteger(offset)||offset<0)return reply({},400)
+ const events=await sql`SELECT actor,action,created_at FROM icm_activity ORDER BY id DESC LIMIT 100 OFFSET ${offset}`
  return reply({people,events})
  }
  if(req.method!=='POST')return reply({},405)
@@ -112,7 +117,7 @@ export async function session(req,env,sql){
  const reply=(n,extra={})=>Response.json({ok:n===200},{status:n,headers:{'Cache-Control':'private, no-store',...extra}})
  if(req.method==='GET'){
  const user=await identity(req,env,sql)
- return user?Response.json({ok:true,name:user.name,role:user.role},{headers:{'Cache-Control':'private,no-store'}}):reply(401)
+ return user?Response.json({ok:true,name:user.name,role:user.role,actions:user.actions},{headers:{'Cache-Control':'private,no-store'}}):reply(401)
  }
  if(!sameOrigin(req))return reply(403)
  const prev=await digest(read(req)||'',env.ADMIN_KEY)

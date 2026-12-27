@@ -1,3 +1,4 @@
+import {Business,snapshot} from './Business'
 import {Pricing,Specifications,Rules,Locations} from './Advanced'
 import {reconcile} from '../../advanced.mjs'
 import {Facet,Listing} from './CatalogTools'
@@ -35,7 +36,8 @@ export default screen((props,{emit,expose,onMounted,onBeforeUnmount,watch,watchE
 
 
 
-const nav={Home:LayoutDashboard,Storefront:PanelLeft,Orders:ShoppingBag,Analytics:ChartColumn,Products:Package,Collections:Layers,Inventory:Boxes,Customers:Users,Discounts:TicketPercent,Media:Image,Markets:Globe,Marketing:Megaphone,Team:Shield,Settings}
+const businessTab=ref('Alerts'),actions=ref([])
+const nav={Home:LayoutDashboard,Business:Boxes,Storefront:PanelLeft,Orders:ShoppingBag,Analytics:ChartColumn,Products:Package,Collections:Layers,Inventory:Boxes,Customers:Users,Discounts:TicketPercent,Media:Image,Markets:Globe,Marketing:Megaphone,Team:Shield,Settings}
 const role=ref('Owner'),report=ref<any[]>([])
 const allowed=computed(()=>role.value==='Owner'?nav:{Orders:ShoppingBag,Customers:Users,Analytics:ChartColumn})
 const codes=Object.keys(markets),countries={AE:'United Arab Emirates',SA:'Saudi Arabia',QA:'Qatar',KW:'Kuwait',BH:'Bahrain',OM:'Oman'}
@@ -83,6 +85,7 @@ const coupons=ref<any[]>([]),totals=ref<any[]>([])
 async function load(){
  const [d,o]=await Promise.all([role.value==='Owner'?api('catalog'):{rev:0,rows:[],config:{}},api('orders?view=summary')])
  report.value=o.campaigns||[]
+ if(role.value==='Owner'&&!demo.value)snapshot(d.rows,d.rev)
  rows.value=d.rows;rev.value=d.rev;config.value=settings(d.config);syncMarket();initialConfig=JSON.stringify(config.value);coupons.value=o.coupons;totals.value=o.totals;orders.value=o.recent;stock.value={};focused.value=null;selected.value=[]
 }
 const restoring=ref(true),reloading=ref(false),lang=ref(localStorage.getItem('admin-language')==='ar'?'ar':'en')
@@ -121,7 +124,7 @@ function login(){
  task(async()=>{
  const key=txt.value.trim();txt.value=''
  await api('session',undefined,'POST',key)
- const me=await api('session');role.value=me.role||'Owner';await load();restoreView();await restoreDrive()
+ const me=await api('session');role.value=me.role||'Owner';actions.value=me.actions||[];await load();restoreView();await restoreDrive()
  })
 }
 let trigger:HTMLButtonElement|null=null
@@ -137,7 +140,7 @@ onMounted(async()=>{
  window.addEventListener('pageshow',checkTab)
  try{
  const r=await fetch('/api/session',{cache:'no-store'})
- if(r.ok){const me=await r.json();role.value=me.role||'Owner';await load();await restoreDrive();restoreView()}else if(r.status!==401)throw Error('Could not check session. Refresh to retry.')
+ if(r.ok){const me=await r.json();role.value=me.role||'Owner';actions.value=me.actions||[];await load();await restoreDrive();restoreView()}else if(r.status!==401)throw Error('Could not check session. Refresh to retry.')
  }catch(e){warn(e)}finally{restoring.value=false}
 })
 onBeforeUnmount(()=>{document.removeEventListener('click',capture,true);window.removeEventListener('pageshow',checkTab);sessionChannel?.close()})
@@ -182,7 +185,7 @@ const dirty=computed(()=>!!(draft.value&&options.value.some(x=>x.trim()))||desig
 function clean(){return !busy.value&&(!dirty.value||confirm(L('Discard unsaved changes?')))}
 window.onbeforeunload=e=>{if(logged.value&&dirty.value){e.preventDefault();e.returnValue=true}}
 function open(p:string){
- options.value=['',''];adjust.value=null;columns.value=[...choices];level.value='All';size.value=25;sort.value='Default'
+ excluded.value=[];options.value=['',''];adjust.value=null;columns.value=[...choices];level.value='All';size.value=25;sort.value='Default'
 
  if(logged.value&&!demo.value)sessionStorage.setItem('store-section',p);page.value=p;menu.value=false;query.value='';filter.value='';draft.value=null;focused.value=null;editing.value=false;selected.value=[];stock.value={};pageNo.value=0;error.value='';scrollTo(0,0)
 }
@@ -192,6 +195,7 @@ function changeMarket(e:any){if(!clean()){e.target.value=market.value;return}des
 function write(next:any[],to='Products',conf=config.value,message='Saved to Neon',view?:any){task(async()=>{
  next=reconcile(copy(next),rows.value);validate(next);const checked=settings(conf)
  const d=await api('catalog',{rev:rev.value,rows:next,config:checked},'PUT')
+ if(!demo.value)snapshot(next,d.rev)
  rev.value=d.rev;designerVersion.value++;rows.value=next;config.value=checked;syncMarket();initialConfig=JSON.stringify(checked);designDirty.value=false;if(!view)open(to);flash(demo.value?'Demo saved':message)
 })}
 function money(v:number,m=market.value){return markets[m]+' '+Number(v).toFixed(digits(m))}
@@ -203,7 +207,7 @@ function edit(r?:any,duplicate=false){
  open('Products');idx.value=r&&!duplicate?rows.value.indexOf(r):-1
  let a=r?copy(r):{title:'',sku:'',category:'',status:'Draft',image:'',brand:'',variant:'',arabic:'',description:'',arDescription:'',prices:{[market.value]:{price:'',sale:null,stock:0}}}
  a.family=a.family||a.sku
- if(duplicate){Object.assign(a,{sku:'',handle:'',aliases:[],barcode:'',variant:'',status:'Draft',featured:false,seoTitle:'',seoDescription:'',arSeoTitle:'',arSeoDescription:''});Object.values(a.prices).forEach((x:any)=>Object.assign(x,{stock:0,locations:[],movements:[]}))}
+ if(duplicate){Object.assign(a,{sku:'',handle:'',aliases:[],barcode:'',variant:'',status:'Draft',featured:false,seoTitle:'',seoDescription:'',arSeoTitle:'',arSeoDescription:''});Object.values(a.prices).forEach((x:any)=>Object.assign(x,{stock:0,transit:[],locations:[],movements:[]}))}
  draft.value=a;images.value=(a.gallery||[]).join('\n');tags.value=(a.collections||[]).join(', ');initial=JSON.stringify([a,images.value,tags.value])
 }
 const pics=computed(()=>images.value.split('\n').map(u=>u.trim()).filter(Boolean))
@@ -226,7 +230,7 @@ function adjustPage(){
  }
  stock.value=changes;adjust.value=null;error.value=''
 }
-const options=ref(['',''])
+const excluded=ref<string[]>([]),options=ref(['',''])
 const matrix=computed(()=>{
  let combos=['']
  for(const line of options.value){
@@ -235,7 +239,9 @@ const matrix=computed(()=>{
  if(combos.length*values.length>100)return null
  combos=combos.flatMap(a=>values.map(v=>[a,v].filter(Boolean).join(' / ')))
  }}
- return combos.filter(Boolean)
+ const family=(draft.value?.family||draft.value?.sku||'').trim().toUpperCase()
+ const existing=new Set(rows.value.filter(r=>(r.family||r.sku)===family).map(r=>lower(r.variant)))
+ return [...new Map(combos.filter(v=>v&&!existing.has(lower(v))).map(v=>[lower(v),v])).values()]
 })
 function createVariants(){
  if(!matrix.value?.length||!draft.value.sku.trim())return
@@ -245,13 +251,14 @@ function createVariants(){
  const prefix=source.sku.trim().toUpperCase()
  const used=new Set(rows.value.map(r=>r.sku.toUpperCase()))
  let n=0
- const batch=matrix.value.map(variant=>{
+ const batch=matrix.value.filter(v=>!excluded.value.includes(v)).map(variant=>{
  let sku
  do{sku=prefix+'-'+String(++n).padStart(2,'0')}while(used.has(sku))
  const prices=copy(source.prices)
- for(const p of Object.values(prices) as any[]){p.stock=0;p.locations=[];p.movements=[];if(p.sale==='')p.sale=null}
+ for(const p of Object.values(prices) as any[]){p.stock=0;p.transit=[];p.locations=[];p.movements=[];if(p.sale==='')p.sale=null}
  return {...source,handle:'',aliases:[],barcode:'',sku,family:(source.family||prefix).trim().toUpperCase(),prices,status:'Draft',featured:false,variant}
  })
+ if(!batch.length)return warn('Select a combination.')
  const next=[...batch,...rows.value]
  validate(next)
  if(confirm(batch.length+(isAr.value?' متغيرات جديدة كمسودات بدون تغيير المنتج الأصلي؟':' new drafts with zero stock. The source SKU will remain unchanged. Continue?')))write(next)
@@ -549,7 +556,7 @@ return function draw() {
               saveSettings($event);
             }}>{L('Save changes')}</button> : null}</div></div>{error.value ? <div role="alert" className={classes("error")}>{L(error.value)}<button onClick={($event: any) => {
             error.value = '';
-          }}>×</button></div> : null}{notice.value ? <div className={classes("notice")}>{L(notice.value)}</div> : null}{reloading.value ? <div role="status" aria-label={L('Loading')} className={classes("stack")}>{page.value === 'Home' ? <div className={classes("stats")}>{each(4, i => <div className={classes("bones box")}><i /><i className={classes("sk-heading")} /></div>)}</div> : null}{['Settings', 'Discounts', 'Markets'].includes(page.value) ? <div className={classes("split")}>{each(2, n => <div className={classes("bones box")}><i className={classes("sk-heading")} />{each(3, j => <React.Fragment><i /><i className={classes("sk-field")} /></React.Fragment>)}<i className={classes("sk-button")} /></div>)}</div> : <div className={classes("bones box")}><i className={classes("sk-heading")} /><i className={classes("sk-field")} />{each(6, n => <div className={classes("sk-row")}><i className={classes("sk-icon")} /><i /><i /><i className={classes("sk-button")} /></div>)}</div>}</div> : <fieldset disabled={busy.value}>{page.value === 'Storefront' ? <Designer key={designerVersion.value} config={config.value} rows={rows.value} market={market.value} ar={isAr.value} onCommit={(cfg, action) => write(rows.value, 'Storefront', cfg, action === 'draft' ? 'Draft saved' : 'Storefront published')} onChanged={($event: any) => {
+          }}>×</button></div> : null}{notice.value ? <div className={classes("notice")}>{L(notice.value)}</div> : null}{reloading.value ? <div role="status" aria-label={L('Loading')} className={classes("stack")}>{page.value === 'Home' ? <div className={classes("stats")}>{each(4, i => <div className={classes("bones box")}><i /><i className={classes("sk-heading")} /></div>)}</div> : null}{['Settings', 'Discounts', 'Markets'].includes(page.value) ? <div className={classes("split")}>{each(2, n => <div className={classes("bones box")}><i className={classes("sk-heading")} />{each(3, j => <React.Fragment><i /><i className={classes("sk-field")} /></React.Fragment>)}<i className={classes("sk-button")} /></div>)}</div> : <div className={classes("bones box")}><i className={classes("sk-heading")} /><i className={classes("sk-field")} />{each(6, n => <div className={classes("sk-row")}><i className={classes("sk-icon")} /><i /><i /><i className={classes("sk-button")} /></div>)}</div>}</div> : <fieldset disabled={busy.value}>{page.value==='Business'?<Business key={market.value+'-'+rev.value} tab={businessTab.value} setTab={k=>businessTab.value=k} market={market.value} cfg={copy(config.value)} rows={copy(rows.value)} demo={demo.value} api={api} refresh={refresh} commit={(cfg,items=rows.value)=>write(items,'Business',cfg)}/>:page.value === 'Storefront' ? <Designer key={designerVersion.value} config={config.value} rows={rows.value} market={market.value} ar={isAr.value} onCommit={(cfg, action) => write(rows.value, 'Storefront', cfg, action === 'draft' ? 'Draft saved' : 'Storefront published')} onChanged={($event: any) => {
             designDirty.value = $event;
           }} /> : page.value === 'Home' ? <React.Fragment><div className={classes("stats")}>{each([['Active SKUs', active.value.length, 'Products'], ['Available units', units.value, 'Inventory'], ['Low or sold out', low.value.length, 'Inventory'], ['Pending orders', pending.value, 'Orders']], x => <button onClick={($event: any) => {
                 go(String(x[2]));
@@ -607,9 +614,10 @@ return function draw() {
                     options.value.push('');
                   }}>+ {isAr.value ? 'خيار' : 'Option'}</button> : null}{options.value.length > 1 ? <button type="button" onClick={($event: any) => {
                     options.value.pop();
-                  }}>− {isAr.value ? 'خيار' : 'Option'}</button> : null}</div><p>{matrix.value?.slice(0, 6).join(' · ')}{(matrix.value?.length || 0) > 6 ? ' …' : ''}</p><button type="button" disabled={!matrix.value?.length || busy.value} onClick={($event: any) => {
+                  }}>− {isAr.value ? 'خيار' : 'Option'}</button> : null}</div><details className="toolkit"><summary>Choose combinations · existing family variants excluded</summary>
+ {matrix.value?<div style={{maxHeight:260,overflow:'auto'}}><button type="button" onClick={()=>excluded.value=matrix.value}>Deselect all</button><button type="button" onClick={()=>excluded.value=[]}>Select all</button>{matrix.value.map(v=><label key={v} className="check"><input type="checkbox" checked={!excluded.value.includes(v)} onChange={e=>excluded.value=e.target.checked?excluded.value.filter(x=>x!==v):[...excluded.value,v]}/>{v}</label>)}</div>:<p>Reduce options to 100 combinations.</p>}</details><button type="button" disabled={!matrix.value?.length || busy.value} onClick={($event: any) => {
                   createVariants($event);
-                }}>{isAr.value ? 'إنشاء مسودات' : 'Create drafts'} · {matrix.value?.length ?? '100+'}</button></section> : null}<section className={classes("box")}><h2>{L('Search engine listing')}</h2><label>URL handle<input maxLength={90} value={draft.value.handle||''} placeholder={draft.value.sku} onChange={e=>draft.value.handle=e.target.value.toLowerCase().replace(/[^a-z0-9-]+/g,'-')}/></label><small>Previous handles redirect automatically. Leave empty to use SKU.</small><Listing p={draft.value} cfg={config.value} ar={isAr.value} market={market.value} rows={rows.value}/></section></div><div className={classes("stack")}><section className={classes("box")}><h2>{L('Publishing')}</h2><label>{L('Status')}<UiSelect value={draft.value.status ?? ""} items={['Draft', 'Active', 'Archived'].map(value => ({
+                }}>{isAr.value ? 'إنشاء مسودات' : 'Create drafts'} · {matrix.value?.filter(v=>!excluded.value.includes(v)).length ?? '100+'}</button></section> : null}<section className={classes("box")}><h2>{L('Search engine listing')}</h2><label>URL handle<input maxLength={90} value={draft.value.handle||''} placeholder={draft.value.sku} onChange={e=>draft.value.handle=e.target.value.toLowerCase().replace(/[^a-z0-9-]+/g,'-')}/></label><small>Previous handles redirect automatically. Leave empty to use SKU.</small><Listing p={draft.value} cfg={config.value} ar={isAr.value} market={market.value} rows={rows.value}/></section></div><div className={classes("stack")}><section className={classes("box")}><h2>{L('Publishing')}</h2><label>{L('Status')}<UiSelect value={draft.value.status ?? ""} items={['Draft', 'Active', 'Archived'].map(value => ({
                     value,
                     label: L(value)
                   }))} onValueChange={($event: any) => {
@@ -632,7 +640,9 @@ return function draw() {
                   edit(rows.value[idx.value], true);
                 }}><Copy />{L('Add variant')}</button> : null}</section><button className={classes("primary")}>{L('Save product')}</button>{idx.value >= 0 ? <button type="button" className={classes("danger")} onClick={($event: any) => {
                 remove($event);
-              }}><Trash2 />{L('Delete SKU')}</button> : null}</div></form> : page.value === 'Products' || page.value === 'Inventory' ? <React.Fragment>{page.value==='Inventory'?<Locations key={market.value} ar={isAr.value} market={market.value} rows={rows.value} dirty={!!Object.keys(stock.value).length} save={(sku,list,reason)=>{const next=copy(rows.value);const item=next.find(p=>p.sku===sku).prices[market.value];item.locations=list;if(reason)item.transfer=reason;write(next,'Inventory')}}/>:null}<div className={classes("box")}><div className={classes("bar")}><div className={classes("tabs")}>{each(['', 'Active', 'Draft', 'Archived'], s => <button className={classes({
+              }}><Trash2 />{L('Delete SKU')}</button> : null}</div></form> : page.value === 'Products' || page.value === 'Inventory' ? <React.Fragment>{page.value==='Inventory'?<Locations key={market.value} ar={isAr.value} market={market.value} rows={rows.value} dirty={!!Object.keys(stock.value).length} save={(sku,list,reason,motion)=>{const next=copy(rows.value);const item=next.find(p=>p.sku===sku).prices[market.value];item.locations=list;
+ if(motion){item.stock+=motion.delta;item.transit=motion.transit}
+ if(reason)item.transfer=reason;write(next,'Inventory')}}/>:null}<div className={classes("box")}><div className={classes("bar")}><div className={classes("tabs")}>{each(['', 'Active', 'Draft', 'Archived'], s => <button className={classes({
                     chosen: filter.value === s
                   })} onClick={($event: any) => {
                     filter.value = s;
@@ -761,11 +771,11 @@ return function draw() {
                     Object.hasOwn(config.value.shipping, m) ? delete config.value.shipping[m] : config.value.shipping[m] = 0;
                   }} />{L(countries[m])}</label>{Object.hasOwn(config.value.shipping, m) ? <label>{isAr.value ? 'التوصيل' : 'Delivery'} · {markets[m]}<input type="number" min="0" step="any" value={config.value.shipping[m] ?? ""} onChange={($event: any) => {
                     config.value.shipping[m] = $event.target.value === "" ? "" : Number($event.target.value);
-                  }} /></label> : <span className={classes("chip")}>{L('Browse only')}</span>}</div>)}</section></React.Fragment> : page.value === 'Orders' || page.value === 'Customers' ? <OrderDesk products={rows.value} cfg={config.value} saveProfile={profiles=>write(rows.value,'Customers',{...config.value,profiles},'Profile saved',true)} role={role.value} demo={demo.value} key={page.value} page={page.value} ar={isAr.value} api={api} l={L} money={money} initial={focused.value} onChanged={($event: any) => {
+                  }} /></label> : <span className={classes("chip")}>{L('Browse only')}</span>}</div>)}</section></React.Fragment> : page.value === 'Orders' || page.value === 'Customers' ? <OrderDesk actions={actions.value} products={rows.value} cfg={config.value} saveProfile={profiles=>write(rows.value,'Customers',{...config.value,profiles},'Profile saved',true)} role={role.value} demo={demo.value} key={page.value} page={page.value} ar={isAr.value} api={api} l={L} money={money} initial={focused.value} onChanged={($event: any) => {
             designDirty.value = $event;
           }} onRefresh={($event: any) => {
             go(page.value);
-          }} /> : page.value === 'Analytics' ? <section className={classes("stack")}><div className={classes("box")}><h2>{isAr.value ? 'تحليل الطلبات' : 'Order analytics'}</h2><p>{isAr.value ? 'كل الفترات حسب السوق وحالة الطلب. القيم تشمل الشحن والخصومات.' : 'All time by market and status. Order values include shipping and discounts.'}</p></div><div className={classes("split")}>{each(codes, m => <section className={classes("box")}><small>{L(countries[m])}</small><h2>{money(totals.value.find(x => x.market === m && x.status === 'Delivered')?.amount || 0, m)}</h2><p>{isAr.value ? 'قيمة الطلبات المسلّمة' : 'Delivered order value'}</p>{each(totals.value.filter(x => x.market === m), x => <div className={classes("line")}><span>{L(x.status)} · {x.n}</span><b>{money(x.amount, m)}</b></div>)}</section>)}</div></section> : page.value==='Team'?<Team api={api} demo={demo.value} ar={isAr.value}/>:page.value==='Marketing'?<><section className="box"><h2>Customer follow-up</h2><label>Days since last order<input type="number" min={1} max={730} value={config.value.followDays} onChange={e=>config.value.followDays=Number(e.target.value)}/></label><p>Customers → Follow-up due automatically lists inactive customers. No messages are sent.</p></section><Campaigns key={rev.value+'-'+market.value} ar={isAr.value} initial={copy(config.value.campaigns)} active={config.value.activeMarkets} market={market.value} update={next=>config.value.campaigns=copy(next)} report={report.value} money={money}/></>:page.value === 'Discounts' ? <ReactPanel panel="discounts" key={rev.value + '-' + market.value} data={discountData.value} /> : page.value === 'Settings' ? <TabsRoot value={settingsTab.value ?? ""} orientation="vertical" dir={isAr.value ? 'rtl' : 'ltr'} activationMode="manual" className={classes("settingsShell")} onValueChange={($event: any) => {
+          }} /> : page.value === 'Analytics' ? <section className={classes("stack")}><div className={classes("box")}><h2>{isAr.value ? 'تحليل الطلبات' : 'Order analytics'}</h2><p>{isAr.value ? 'كل الفترات حسب السوق وحالة الطلب. القيم تشمل الشحن والخصومات.' : 'All time by market and status. Order values include shipping and discounts.'}</p></div><div className={classes("split")}>{each(codes, m => <section className={classes("box")}><small>{L(countries[m])}</small><h2>{money(totals.value.find(x => x.market === m && x.status === 'Delivered')?.amount || 0, m)}</h2><p>{isAr.value ? 'قيمة الطلبات المسلّمة' : 'Delivered order value'}</p>{each(totals.value.filter(x => x.market === m), x => <div className={classes("line")}><span>{L(x.status)} · {x.n}</span><b>{money(x.amount, m)}</b></div>)}</section>)}</div></section> : page.value==='Team'?<Team permissions={config.value.business.permissions} save={permissions=>write(rows.value,'Team',{...config.value,business:{...config.value.business,permissions}})} api={api} demo={demo.value} ar={isAr.value}/>:page.value==='Marketing'?<><section className="box"><h2>Customer follow-up</h2><label>Days since last order<input type="number" min={1} max={730} value={config.value.followDays} onChange={e=>config.value.followDays=Number(e.target.value)}/></label><p>Customers → Follow-up due automatically lists inactive customers. No messages are sent.</p></section><Campaigns key={rev.value+'-'+market.value} ar={isAr.value} initial={copy(config.value.campaigns)} active={config.value.activeMarkets} market={market.value} update={next=>config.value.campaigns=copy(next)} report={report.value} money={money}/></>:page.value === 'Discounts' ? <ReactPanel panel="discounts" key={rev.value + '-' + market.value} data={discountData.value} /> : page.value === 'Settings' ? <TabsRoot value={settingsTab.value ?? ""} orientation="vertical" dir={isAr.value ? 'rtl' : 'ltr'} activationMode="manual" className={classes("settingsShell")} onValueChange={($event: any) => {
             settingsTab.value = $event;
           }}><TabsList aria-label="Settings" className={classes("settingsSide")}>{each(settingsTabs, (label, i) => <TabsTrigger value={label} key={label}><Dynamic as={[Store, Users, Workflow, Globe, Boxes, Settings, Layers][i]} />{isAr.value ? ['هوية المتجر', 'خدمة العملاء', 'القنوات', 'التواصل الاجتماعي', 'خلاصات المخزون', 'البنية التحتية', 'دليل الإعداد'][i] : label}</TabsTrigger>)}</TabsList><TabsContent value={settingsTabs[0]} className={classes("settingsPanel")}><section className={classes("box")}><h2>{L('Store identity')}</h2><label>{L('Store name')}<input value={config.value.name ?? ""} onChange={($event: any) => {
                     config.value.name = $event.target.value;

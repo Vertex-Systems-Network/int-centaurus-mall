@@ -24,6 +24,7 @@ function Rule({d,active,ar,products,change,remove}){
  const state=!d.enabled?t('Disabled','معطل'):d.expiry&&d.expiry<today?t('Expired','منتهي'):d.start&&d.start>today?t('Scheduled','مجدول'):t('Active','نشط')
  const patch=(key,value)=>change({...d,[key]:value})
  const input=(key,label,type='text',attrs={})=><label>{label}<input type={type} defaultValue={d[key]??''} {...attrs} onChange={e=>patch(key,type==='number'&&e.target.value!==''?Number(e.target.value):e.target.value)}/></label>
+ if(d.credit)return <section className="box"><h3>Gift credit · {d.code}</h3><p>{markets[d.market]} {d.value} · {state}</p><button type="button" onClick={()=>patch('enabled',!d.enabled)}>{d.enabled?'Disable':'Enable'}</button></section>
  return <section className="box rule">
  <div className="bar"><h2>{d.code||t('New discount','خصم جديد')} · {markets[d.market]}</h2><span className="chip">{state}</span></div>
  <div className="ruleFields">
@@ -34,9 +35,11 @@ function Rule({d,active,ar,products,change,remove}){
  <label className="check"><input type="checkbox" checked={!!d.automatic} onChange={e=>patch('automatic',e.target.checked)}/>{t('Apply automatically without a code','تطبيق تلقائي بدون رمز')}</label>
  <strong>{t('Market','السوق')}</strong>
  <Choices values={[...new Set([...active,d.market])]} selected={d.market} choose={v=>patch('market',v)} label={v=>markets[v]}/>
- <Choices values={['Percent','Fixed','Shipping']} selected={d.type} choose={v=>change({...d,type:v,value:v==='Shipping'?0:d.value||10})} label={v=>({Percent:t('Percentage','نسبة'),Fixed:t('Fixed amount','قيمة ثابتة'),Shipping:t('Free shipping','شحن مجاني')})[v]}/>
+ <Choices values={['Percent','Fixed','Shipping','BuyGet']} selected={d.type} choose={v=>change({...d,type:v,value:v==='Shipping'?0:d.value||10})} label={v=>({BuyGet:'Buy X get Y',Percent:t('Percentage','نسبة'),Fixed:t('Fixed amount','قيمة ثابتة'),Shipping:t('Free shipping','شحن مجاني')})[v]}/>
  <div className="ruleFields">
- {d.type!=='Shipping'&&input('value',d.type==='Percent'?'%':markets[d.market],'number',{min:0,step:'any'})}
+ {input('limit','Usage cap · 0 for unlimited','number',{min:0,step:1})}
+ {d.type==='BuyGet'&&<>{input('buy','Buy units','number',{min:1,placeholder:'1'})}{input('free','Free units in cart','number',{min:1,placeholder:'1'})}<small>Cheapest eligible units in each offer are free.</small></>}
+ {d.type!=='Shipping'&&d.type!=='BuyGet'&&input('value',d.type==='Percent'?'%':markets[d.market],'number',{min:0,step:'any'})}
  {input('min',t('Minimum order subtotal','الحد الأدنى للطلب'),'number',{min:0,step:'any'})}
  {input('minQty',t('Minimum eligible units','الحد الأدنى للكمية'),'number',{min:1,step:1})}
  </div>
