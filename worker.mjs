@@ -36,7 +36,7 @@ export async function handle(req,env,sql){
  return reply(rateTable(await res.json()))
  }catch{return reply({error:'Exchange rates unavailable. Try later or enter prices manually.'},503)}
  }
- if(req.method==='GET'){const [d]=await sql`SELECT rev,config,items AS rows FROM icm_catalog WHERE id=1`;return d?reply(d):reply({},503)}
+ if(req.method==='GET'){const [d]=await sql`SELECT rev,config-'_connections' AS config,items AS rows FROM icm_catalog WHERE id=1`;return d?reply(d):reply({},503)}
  if(req.method!=='PUT')return reply({},405)
  const raw=await req.text()
  if(raw.length>2000200)return reply({},413)
@@ -44,7 +44,7 @@ export async function handle(req,env,sql){
  try{body=JSON.parse(raw);validate(body.rows);if(!Number.isInteger(body.rev))throw Error()}catch{return reply({},400)}
  let cfg
  try{cfg=body.config?settings(body.config):null}catch(e){return reply({error:e.message},400)}
- const [d]=await sql`UPDATE icm_catalog SET config=COALESCE(${cfg?JSON.stringify(cfg):null}::jsonb,config),items=${JSON.stringify(body.rows)}::jsonb,rev=rev+1,updated_at=now() WHERE id=1 AND rev=${body.rev} RETURNING rev`
+ const [d]=await sql`UPDATE icm_catalog SET config=COALESCE(${cfg?JSON.stringify(cfg):null}::jsonb,config) || CASE WHEN config ? '_connections' THEN jsonb_build_object('_connections',config->'_connections') ELSE '{}'::jsonb END,items=${JSON.stringify(body.rows)}::jsonb,rev=rev+1,updated_at=now() WHERE id=1 AND rev=${body.rev} RETURNING rev`
  if(d)await log(sql,user,'Saved catalogue · revision '+d.rev)
  return d?reply(d):reply({},409)
 }

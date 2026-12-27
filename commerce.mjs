@@ -233,7 +233,13 @@ export async function orders(request,sql,action){
  if(typeof input.note!=='string'||input.note.length>1500||typeof input.tracking!=='string'||input.tracking.length>150||typeof input.carrier!=='string'||input.carrier.length>100)return result({},400)
  const version=details.version??0
  if(input.version!==version)return stale()
- const next={...details,version:version+1,note:input.note.trim(),tracking:input.tracking.trim(),carrier:input.carrier.trim()}
+ const trackingUrl=typeof input.trackingUrl==='string'?input.trackingUrl.trim():details.trackingUrl||''
+ if(trackingUrl){
+ try{const link=new URL(trackingUrl);if(link.protocol!=='https:'||link.username||link.password||trackingUrl.length>1000)throw Error()}catch{return result({error:'Enter a valid HTTPS tracking link.'},400)}
+ }
+ const history=details.history||[]
+ const changed=input.tracking.trim()!==(details.tracking||'')||input.carrier.trim()!==(details.carrier||'')||trackingUrl!==(details.trackingUrl||'')
+ const next={...details,trackingUrl,history:changed?[...history,{at:new Date().toISOString(),status:'Manual tracking updated'}]:history,version:version+1,note:input.note.trim(),tracking:input.tracking.trim(),carrier:input.carrier.trim()}
  const saved=await sql`UPDATE icm_orders SET details=${JSON.stringify(next)}::jsonb,updated_at=now() WHERE id::text=${input.id} AND details=${JSON.stringify(details)}::jsonb RETURNING details`
  return saved.length?result(saved[0]):stale()
  }

@@ -17,7 +17,7 @@ export async function seal(env,key,data,ttl){
  if(plain.length>22000000)throw Error('Archive requires a larger storage plan')
  const encrypted=await crypto.subtle.encrypt({name:'AES-GCM',iv,additionalData:encode(key)},await encryption(env),plain)
  const blob=new Uint8Array(12+encrypted.byteLength);blob.set(iv);blob.set(new Uint8Array(encrypted),12)
- await env.ICM_VAULT.put(key,blob,{expirationTtl:ttl})
+ await env.ICM_VAULT.put(key,blob,ttl?{expirationTtl:ttl}:{})
 }
 export async function unseal(env,key){
  const bytes=await env.ICM_VAULT.get(key,'arrayBuffer')
@@ -33,6 +33,7 @@ export async function archive(sql,env,manual=false){
  (SELECT coalesce(jsonb_agg(o),'[]') FROM icm_orders o) AS orders,
  (SELECT coalesce(jsonb_agg(to_jsonb(s)-'key_hash'),'[]') FROM icm_staff s) AS staff,
  (SELECT coalesce(jsonb_agg(a),'[]') FROM icm_activity a) AS activity`
+ delete snapshot.catalog.config._connections
  await seal(env,key,{...snapshot,at:now,v:1},14*86400)
  return {key,orders:snapshot.orders.length,products:snapshot.catalog.items.length}
 }

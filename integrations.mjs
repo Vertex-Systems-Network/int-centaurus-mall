@@ -1,3 +1,4 @@
+import {shipping,activeShipping,serviceEnv,configure,publicState} from './addons/registry.mjs'
 import {ubl} from './invoice-xml.mjs'
 import {sign,equal,archive,review,seal,unseal} from './vault.mjs'
 import {digits,markets} from './shared.mjs'
@@ -7,7 +8,7 @@ import {publicItems} from './live/catalog.mjs'
 export const requirements={
  payments:['STRIPE_SECRET_KEY','STRIPE_WEBHOOK_SECRET'],
  mail:['RESEND_API_KEY','MAIL_FROM'],
- courier:['SHIPPO_TOKEN','SHIP_FROM_JSON'],
+ ...Object.fromEntries(shipping.map(p=>[p.id,p.fields])),
  meta:['META_TOKEN','META_CATALOG_ID','META_VERSION'],
  google:['GOOGLE_CLIENT_ID','GOOGLE_CLIENT_SECRET','GOOGLE_REFRESH_TOKEN','MERCHANT_ID','MERCHANT_SOURCE'],
  tiktok:['TIKTOK_APP_KEY','TIKTOK_APP_SECRET','TIKTOK_ACCESS_TOKEN','TIKTOK_SHOP_CIPHER','TIKTOK_SKUS_JSON'],
@@ -134,33 +135,10 @@ async function orderTask(env,sql,input){
  await update(sql,o,{refund:{amount:d.total,reference:refund.id,status:refund.status,at:new Date().toISOString()}})
  return {message:'Stripe refund · '+refund.status}
  }
- if(!ready(env,'courier'))throw Error('Configure provider first or check order status')
- const ship=(path,data)=>request('https://api.goshippo.com/'+path,{headers:{Authorization:'ShippoToken '+env.SHIPPO_TOKEN,'Content-Type':'application/json'},method:data?'POST':'GET',body:data?JSON.stringify(data):undefined})
- if(type==='tracking'&&d.shippo){
- const r=await ship('transactions/'+encodeURIComponent(d.shippo.id)+'/')
- return {message:r.tracking_status||r.status,url:r.tracking_url_provider,label:r.label_url}
- }
- if(o.status!=='Confirmed'||d.shippo||d.lines.some(l=>l.shipped))throw Error('Use a confirmed, unshipped order')
- if(type==='rates'){
- const {length,width,height,weight,postal,state}=input
- if(![length,width,height,weight].every(n=>Number.isFinite(+n)&&+n>0))throw Error('Enter dimensions in cm and weight in kg')
- const b=d.buyer
- const s=await ship('shipments/',{address_from:JSON.parse(env.SHIP_FROM_JSON),address_to:{name:b.name,city:b.city,street1:b.address,country:d.market,email:b.email,phone:b.phone,zip:postal,state},parcels:[{length,width,height,weight,distance_unit:'cm',mass_unit:'kg'}],async:false})
- const rates=(s.rates||[]).map(r=>({id:r.object_id,name:r.provider+' '+r.servicelevel.name+' · '+r.amount+' '+r.currency}))
- await seal(env,'rates/'+o.id,{rates,version:d.version||0},900)
- return {rates,message:rates.length?'Rates valid for 15 minutes':'No matching service'}
- }
- if(type==='label'){
- const r=await unseal(env,'rates/'+o.id)
- if(!r||r.version!==(d.version||0)||!r.rates.some(x=>x.id===input.rate))throw Error('Refresh rates')
- const [locked]=await sql`UPDATE icm_orders SET details=details||'{"labelPending":true}'::jsonb WHERE id=${o.id}::uuid AND status='Confirmed' AND details=${JSON.stringify(d)}::jsonb AND NOT(details ? 'labelPending') RETURNING id`
- if(!locked)throw Error('Check prior label request')
- const result=await ship('transactions/',{rate:input.rate,label_file_type:'PDF',async:false})
- if(result.status!=='SUCCESS')throw Error('Review transaction in Shippo before retrying')
- await sql`UPDATE icm_orders SET details=(details-'labelPending')||${JSON.stringify({shippo:{id:result.object_id},tracking:result.tracking_number,carrier:r.rates.find(x=>x.id===input.rate).name})}::jsonb WHERE id=${o.id}::uuid`
- return {label:result.label_url,message:'Label purchased. Confirm dispatch when handed to carrier.'}
- }
- throw Error('Action unavailable')
+ const addon=activeShipping(env)
+ if(!addon||!addon.actions.includes(type)||input.provider!==addon.id)throw Error('Manual shipping is active or the selected add-on is unavailable.')
+ return addon.perform({env,sql,o,input,request})
+
 }
 export const flags=env=>({online:ready(env,'payments'),reminders:ready(env,'mail')&&!!env.ICM_VAULT})
 const emailKey=(env,email)=>sign(env.ADMIN_KEY,'subscription:'+email.toLowerCase().trim())
@@ -223,6 +201,7 @@ async function mailJobs(sql,env){
  }
 }
 export async function jobs(sql,env){
+ env=await serviceEnv(sql,env)
  const kv=env.ICM_VAULT,errors=[]
  async function run(name,fn){try{await fn()}catch{errors.push(name)}}
  if(!await kv.get('daily/'+new Date().toISOString().slice(0,10)))await run('backup',async()=>{
@@ -240,18 +219,13 @@ export async function jobs(sql,env){
  else if(s.payment_status==='paid'&&s.amount_total===minor(o.details)&&s.currency===markets[o.details.market].toLowerCase())await update(sql,o,{payment:{state:'paid',session:s.id,intent:s.payment_intent}})
  }
  })
- if(ready(env,'courier'))await run('tracking',async()=>{
- const rows=await sql`SELECT id,status,details FROM icm_orders WHERE status='Shipped' AND details ? 'shippo' AND coalesce(details#>>'{shippo,state}','')<>'DELIVERED' ORDER BY updated_at LIMIT 4`
- for(const o of rows){
- const result=await orderTask(env,sql,{action:'tracking',id:o.id})
- await update(sql,o,{shippo:{...o.details.shippo,state:result.message,checked:new Date().toISOString()}})
- }
- })
+ const addon=activeShipping(env)
+ if(addon?.poll)await run('tracking',()=>addon.poll({env,sql,request,update}))
  if(env.AUTO_REFUNDS==='enabled'&&ready(env,'payments'))await run('refunds',async()=>{
  const rows=await sql`SELECT id FROM icm_orders WHERE status IN ('Returned','Cancelled') AND details#>>'{payment,state}'='paid' AND NOT(details ? 'refund') LIMIT 3`
  for(const o of rows)await orderTask(env,sql,{action:'refund',id:o.id})
  })
- if(env.AUTO_SYNC||ready(env,'courier'))await kv.put('frequent','sync',{expirationTtl:172800})
+ if(env.AUTO_SYNC||addon?.poll)await kv.put('frequent','sync',{expirationTtl:172800})
  const channels=(env.AUTO_SYNC||'').split(',').filter(Boolean)
  if(channels.length)await run('sync',async()=>{
  const i=Math.floor(Date.now()/300000)%channels.length
@@ -278,6 +252,7 @@ export async function integration(req,env,sql){
  if(!o||!equal(o.details.payment?.session,session)||o.details.payment.state!=='paid')return json({confirmed:false})
  return json({confirmed:true,lines:o.details.lines.map(l=>[l.sku,l.n]),total:o.details.total})
  }
+ if(['pay','webhook','remind'].includes(route))env=await serviceEnv(sql,env)
  if(route==='webhook'&&req.method==='POST')return paymentEvent(req,sql,env)
  if(route==='run'&&req.method==='POST'){
  const token=await kv.get('job-token')
@@ -289,12 +264,15 @@ export async function integration(req,env,sql){
  if(route==='remind'&&req.method==='POST')return reminder(req,env)
  const user=await identity(req,env,sql)
  if(user?.role!=='Owner')return json({},403)
- if(req.method==='GET')return json({missing:Object.fromEntries(Object.entries(requirements).map(([name,keys])=>[name,keys.filter(k=>!env[k])])),archives:kv?(await kv.list({prefix:'backup/'})).keys.map(x=>x.name).reverse():[],last:kv?await kv.get('last-run','json'):null,campaigns:kv?(await kv.list({prefix:'campaign/'})).keys.map(x=>x.name):[]})
+ env=await serviceEnv(sql,env)
+ if(route==='shipping'&&req.method==='GET')return json({shipping:activeShipping(env)?.id||'manual'})
+ if(req.method==='GET')return json({...publicState(env,requirements),missing:Object.fromEntries(Object.entries(requirements).map(([name,keys])=>[name,keys.filter(k=>!env[k])])),archives:kv?(await kv.list({prefix:'backup/'})).keys.map(x=>x.name).reverse():[],last:kv?await kv.get('last-run','json'):null,campaigns:kv?(await kv.list({prefix:'campaign/'})).keys.map(x=>x.name):[]})
  if(req.method!=='POST')return json({},405)
  const input=await req.json(),action=input.action
  try{
  let result
- if(action==='initialize'){
+ if(action==='configure')result=await configure({env,sql,input,requirements,request})
+ else if(action==='initialize'){
  if(!await kv.get('job-token'))await kv.put('job-token',crypto.randomUUID()+crypto.randomUUID())
  result=await jobs(sql,env)
  }
@@ -305,9 +283,9 @@ export async function integration(req,env,sql){
  else if(action==='member')result=await subscribe(env,input)
  else if(action==='schedule')result=await schedule(env,input)
  else if(action==='cancelCampaign'&&/^campaign\/[a-f0-9-]{36}$/.test(input.key)){await kv.delete(input.key);result={message:'Cancelled'}}
- else if(['label','rates','tracking','refund','invoice','export','xml'].includes(action))result=await orderTask(env,sql,input)
+ else if(['refund','invoice','export','xml'].includes(action)||shipping.some(p=>p.actions.includes(action)))result=await orderTask(env,sql,input)
  else return json({},400)
- if(!['review','export','tracking'].includes(action))await log(sql,user,'Integration · '+action)
+ if(!['review','export','tracking'].includes(action))await log(sql,user,'Integration · '+action+(action==='configure'?' · '+input.provider+' · '+input.mode:''))
  return json(result)
  }catch(e){return json({error:e instanceof SyntaxError?'Check provider configuration':String(e.message).slice(0,140)},400)}
 }

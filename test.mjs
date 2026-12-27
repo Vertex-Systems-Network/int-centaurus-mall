@@ -55,8 +55,10 @@ assert.equal((await report('view=summary')).totals[0].n,1)
 assert.equal((await report('view=Customers&q=Person'))[0].n,1)
 assert.equal((await report('view=Orders&market=AE')).length,0)
 assert.equal((await report('view=Orders&status=Cancelled&q=qa1'))[0].details.history[0].status,'Cancelled')
-const tracking={action:'fulfillment',id:input.id,version:0,note:'Internal',carrier:'Test',tracking:'123'}
+const tracking={trackingUrl:'https://example.org/track',action:'fulfillment',id:input.id,version:0,note:'Internal',carrier:'Test',tracking:'123'}
+assert.equal((await order('orders',{...tracking,trackingUrl:'javascript:alert(1)'})).status,400)
 assert.equal((await order('orders',tracking)).status,200)
+assert.equal((await report('view=Orders&email=qa%40example.org'))[0].details.trackingUrl,tracking.trackingUrl)
 assert.equal((await order('orders',tracking)).status,409)
 assert.equal((await report('view=Orders&email=qa%40example.org'))[0].details.note,'Internal')
 console.log('Orders, reports and concurrent notes passed')

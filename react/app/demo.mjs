@@ -84,7 +84,7 @@ export function demoStore(){
  }
  const o=orders.find(x=>x.id===data.id)
  if(data.action==='fulfillment'){
- Object.assign(o.details,{carrier:data.carrier,tracking:data.tracking,note:data.note})
+ Object.assign(o.details,{carrier:data.carrier,tracking:data.tracking,trackingUrl:data.trackingUrl,note:data.note})
  return structuredClone(o)
  }
  if(!stages[o.status].includes(data.status))throw Error('Invalid status')

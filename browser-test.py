@@ -77,6 +77,15 @@ d['rows'][0]['prices']['AE']['stock']=10
 assert p.evaluate("async d=>(await fetch('/api/catalog',{method:'PUT',body:JSON.stringify(d),headers:{'Content-Type':'application/json'}})).status",d)==200
 print(p.evaluate("""async()=>{let r=await fetch('/api/checkout',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({lines:[['ABC',1]],id:crypto.randomUUID(),market:'AE',total:30,buyer:{name:'Test Person',phone:'123456789',address:'Test address',city:'Test',email:'qa@example.org'}})});return r.status}"""))
 p.reload();p.locator('nav button').filter(has_text='Orders').first.click();p.locator('button.line').filter(has_text='Test Person').first.click()
+assert 'Get shipping rates' not in p.locator('main').inner_text()
+p.get_by_label('Carrier',exact=True).fill('Manual carrier')
+p.get_by_label('Tracking number').fill('ABC-123')
+p.get_by_label('Tracking link (optional)').fill('https://example.org/track/123')
+btn('Save changes')
+p.get_by_role('link',name='Track package').wait_for()
+p.reload();p.locator('button.line').filter(has_text='Test Person').first.click()
+assert p.get_by_label('Tracking number').input_value()=='ABC-123'
+print('manual tracking OK')
 click('Edit order items');p.get_by_label('Units ABC').fill('2');btn('Preview revised total');btn('Confirm changes & update stock')
 p.wait_for_timeout(700);assert data()['rows'][0]['prices']['AE']['stock']==8
 print('edit order OK')
@@ -138,7 +147,12 @@ print('backups OK')
 click('Integrations')
 p.get_by_text('Connected services',exact=False).first.wait_for()
 assert 'STRIPE_SECRET_KEY' in p.locator('main').inner_text()
-assert 'SHIPPO_TOKEN' in p.locator('main').inner_text()
+btn('Install Shippo')
+p.get_by_text('Installed · off',exact=True).wait_for()
+p.reload()
+btn('Uninstall')
+p.get_by_role('button',name='Install Shippo').wait_for()
+assert 'Manual tracking' in p.locator('main').inner_text()
 print('connection checks OK')
 
 assert not errors, errors
