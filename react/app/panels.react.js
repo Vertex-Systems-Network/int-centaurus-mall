@@ -31,6 +31,7 @@ function Rule({d,active,ar,products,change,remove}){
  {input('start',t('Starts · UTC','البداية · UTC'),'date')}
  {input('expiry',t('Expires · UTC','النهاية · UTC'),'date')}
  </div>
+ <label className="check"><input type="checkbox" checked={!!d.automatic} onChange={e=>patch('automatic',e.target.checked)}/>{t('Apply automatically without a code','تطبيق تلقائي بدون رمز')}</label>
  <strong>{t('Market','السوق')}</strong>
  <Choices values={[...new Set([...active,d.market])]} selected={d.market} choose={v=>patch('market',v)} label={v=>markets[v]}/>
  <Choices values={['Percent','Fixed','Shipping']} selected={d.type} choose={v=>change({...d,type:v,value:v==='Shipping'?0:d.value||10})} label={v=>({Percent:t('Percentage','نسبة'),Fixed:t('Fixed amount','قيمة ثابتة'),Shipping:t('Free shipping','شحن مجاني')})[v]}/>
@@ -54,7 +55,7 @@ export function Discounts({ar,initial,market,active,products,report,update,money
  function save(next){setRules(next);update(next.map(x=>x.d))}
  function add(){save([{key:crypto.randomUUID(),d:{code:'',market,type:'Percent',min:0,minQty:1,value:10,start:'',expiry:'',skus:[],enabled:true}},...rules])}
  return <div className="stack">
- <section className="box"><div className="bar"><strong>{t('One code per checkout. Dates are inclusive in UTC.','رمز واحد لكل طلب. التواريخ شاملة بالتوقيت العالمي.')}</strong><button className="primary" type="button" onClick={add}>+ {t('New discount','خصم جديد')}</button></div>
+ <section className="box"><div className="bar"><strong>{t('Best automatic offer applies. A manual code replaces it. Dates include the final day in UTC.','رمز واحد لكل طلب. التواريخ شاملة بالتوقيت العالمي.')}</strong><button className="primary" type="button" onClick={add}>+ {t('New discount','خصم جديد')}</button></div>
  <details><summary>{t('Discount performance','أداء الخصومات')} · {report.length}</summary><p>{t('All time, excluding cancellations and returns','باستثناء الإلغاءات والمرتجعات')}</p>
  <div className="scroll"><table><thead><tr>{[t('Code','الرمز'),t('Orders','الطلبات'),t('Discount','الخصم'),t('Order value','قيمة الطلبات')].map(s=><th key={s}>{s}</th>)}</tr></thead>
  <tbody>{report.map(c=><tr key={c.code+c.market}><td>{c.code}</td><td>{c.uses}</td><td>{money(c.discount,c.market)}</td><td>{money(c.value,c.market)}</td></tr>)}</tbody></table></div></details></section>

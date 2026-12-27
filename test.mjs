@@ -62,4 +62,46 @@ assert.equal((await report('view=Orders&email=qa%40example.org'))[0].details.not
 console.log('Orders, reports and concurrent notes passed')
 assert.equal((await report("view=summary")).coupons.length,0)
 assert.equal((await (await order("orders",{action:"search",view:"Customers",segment:"repeat"})).json()).length,0)
+const base='https://example.org'
+const login=async key=>(await session(new Request(base+'/api/session',{method:'POST',headers:{Origin:base,Authorization:'Bearer '+key}}),env,sql)).headers.get('Set-Cookie')?.split(';')[0]
+const owner=await login(env.ADMIN_KEY)
+const rpc=(cookie,path,data)=>handle(new Request(base+'/api/'+path,{method:data?'POST':'GET',headers:{Origin:base,Cookie:cookie},body:data?JSON.stringify(data):undefined}),env,sql)
+const grant=async role=>(await (await rpc(owner,'team',{action:'create',name:'Test '+role,role})).json()).key
+const viewKey=await grant('Viewer'),view=await login(viewKey),fulfill=await login(await grant('Fulfillment'))
+assert.equal((await rpc(view,'catalog')).status,403)
+assert.equal((await rpc(view,'team')).status,403)
+assert.equal((await rpc(fulfill,'drive',{action:'restore'})).status,403)
+assert.equal((await rpc(view,'orders',{action:'search',view:'Orders'})).status,200)
+const viewer=(await (await rpc(owner,'team')).json()).people.find(x=>x.role==='Viewer')
+assert.equal((await rpc(view,'orders',{id:input.id,status:'Confirmed'})).status,403)
+assert.equal((await rpc(owner,'team',{action:'disable',id:viewer.id})).status,200)
+assert.equal((await rpc(view,'orders')).status,401)
+assert.equal(await login(viewKey),undefined)
+const newOrder={...input,id:crypto.randomUUID(),total:q.total}
+assert.equal((await order('checkout',newOrder)).status,200)
+for(const status of ['Confirmed','Shipped','Delivered','Returned'])assert.equal((await rpc(fulfill,'orders',{id:newOrder.id,status})).status,200)
+const refund={action:'refund',amount:7.129,id:newOrder.id,reference:'Manual-123'}
+assert.equal((await rpc(fulfill,'orders',refund)).status,403)
+assert.equal((await rpc(owner,'orders',{...refund,amount:9})).status,400)
+assert.equal((await rpc(owner,'orders',refund)).status,200)
+assert.equal((await rpc(owner,'orders',refund)).status,400)
+assert.equal((await (await call('GET')).json()).rows[0].prices.KW.stock,4)
+await db.exec(`UPDATE icm_catalog SET config=config||'{"driveClient":"test.apps.googleusercontent.com"}'::jsonb`)
+const driveRequest={id:'test.apps.googleusercontent.com',action:'save',token:'mock-access-token',seconds:200}
+assert.equal((await rpc(owner,'drive',driveRequest)).status,200)
+const restore={id:driveRequest.id,action:'restore'}
+assert.equal((await (await rpc(owner,'drive',restore)).json()).token,driveRequest.token)
+assert.equal((await (await rpc(await login(env.ADMIN_KEY),'drive',restore)).json()).connected,false)
+assert.equal((await rpc(owner,'drive',{action:'clear'})).status,200)
+assert.equal((await (await rpc(owner,'drive',restore)).json()).connected,false)
+console.log('Role checks, session revocation, Drive isolation, refund and return tests passed')
+await db.exec('DROP TABLE icm_activity; ALTER TABLE icm_sessions DROP COLUMN staff_id; ALTER TABLE icm_sessions DROP COLUMN drive; DROP TABLE icm_staff;')
+const legacy=await login(env.ADMIN_KEY)
+assert.equal((await rpc(legacy,'team')).status,503)
+const result=await rpc(legacy,'drive',driveRequest)
+const sealed=result.headers.get('Set-Cookie').split(';')[0]
+assert.ok(!sealed.includes('mock-access-token'))
+assert.equal((await (await rpc(legacy+'; '+sealed,'drive',restore)).json()).token,'mock-access-token')
+assert.equal((await (await rpc((await login(env.ADMIN_KEY))+'; '+sealed,'drive',restore)).json()).connected,false)
+console.log('Original schema login and encrypted session cookie passed')
 await db.close()

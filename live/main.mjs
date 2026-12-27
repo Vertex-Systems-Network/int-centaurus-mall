@@ -2,7 +2,7 @@ import demoAssets from './demo-assets.mjs'
 import {session} from '../sessions.mjs'
 import {handle} from '../worker.mjs'
 import {neon} from '@neondatabase/serverless'
-import assets from 'nuxt-assets'
+import assets from 'react-assets'
 import shop from './shop.html'
 import {storefront,publicItems} from './catalog.mjs'
 import {orders,settings} from '../commerce.mjs'
@@ -31,7 +31,7 @@ export default {async fetch(request,env){
  try{
  const sql=neon(env.DATABASE_URL)
  if(pathname==='/api/session')return await session(request,env,sql)
- if(pathname==='/api/catalog'||pathname==='/api/orders')return await handle(request,env,sql)
+ if(['/api/catalog','/api/orders','/api/team','/api/drive'].includes(pathname))return await handle(request,env,sql)
  if(['/api/quote','/api/checkout'].includes(pathname)){
  if(request.headers.get('origin')!==url.origin||!request.headers.get('content-type')?.startsWith('application/json'))return Response.json({},{status:403})
  return await orders(request,sql,pathname.slice(5))

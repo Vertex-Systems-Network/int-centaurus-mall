@@ -1,4 +1,4 @@
-export const arabic:Record<string,string>={
+export const arabic:Record<string,string>={Marketing:"التسويق",Team:"الفريق والنشاط",
 "Analytics":"التحليلات","Subtotal":"المجموع الفرعي","Discount":"الخصم","Low stock":"مخزون منخفض","Sold out":"نفد المخزون","In stock":"متوفر","Default":"افتراضي","Stock ↑":"المخزون ↑","Stock ↓":"المخزون ↓","Price ↑":"السعر ↑","Price ↓":"السعر ↓","Check stock":"تحقق من المخزون",
  "Storefront":"تصميم المتجر", "Draft saved":"تم حفظ المسودة", "Storefront published":"تم نشر المتجر",
  "Commerce workspace": "مساحة إدارة المتجر",

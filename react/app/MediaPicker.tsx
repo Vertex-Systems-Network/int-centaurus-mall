@@ -1,0 +1,142 @@
+import {UploadCloud,Image as Photo,Check,Trash2,Search} from 'lucide-react'
+import {React,screen,Dynamic,each,classes,computed,ref,reactive,Library,UiSelect,UiSuggest,ImageField,ReactPanel,TabsRoot,TabsList,TabsTrigger,TabsContent} from "./runtime"
+export default screen((props,{emit,expose,onMounted,onBeforeUnmount,watch,watchEffect})=>{
+
+
+
+
+
+const tr=(a:string,b:string)=>props.ar?b:a
+const dialog=ref<HTMLDialogElement>(),file=ref<HTMLInputElement>(),query=ref(''),source=ref(''),category=ref(''),candidate=ref(''),failed=ref(false),ready=ref(false),count=ref(24),drag=ref(false),sort=ref('recent'),title=ref(''),dimensions=ref('')
+let choose:Function=()=>{}
+function reset(){query.value='';source.value='';category.value='';count.value=24;sort.value='recent'}
+function open(fn:Function){choose=fn;reset();select('');emit('clear');dialog.value?.showModal()}
+function select(u:string){
+ if(candidate.value===u)return
+ candidate.value=u;failed.value=false;ready.value=false;dimensions.value='';title.value=props.meta[u]?.name||''
+}
+function uploaded(u:string){reset();select(u)}
+function apply(){if(!candidate.value||props.busy)return;choose(candidate.value);dialog.value?.close()}
+function preview(e:any){ready.value=true;dimensions.value=e.target.naturalWidth+' × '+e.target.naturalHeight}
+function files(list?:FileList|null){
+ drag.value=false
+ if(props.busy||props.demo||!list?.length)return
+ emit('upload',Array.from(list))
+ if(file.value)file.value.value=''
+}
+expose({open,uploaded})
+watch(()=>props.links,links=>{if(!links.includes(candidate.value))select('')})
+const entries=computed(()=>{
+ const map=new Map<string,any[]>()
+ for(const p of props.rows)for(const u of [p.image,...p.gallery||[]]){
+ if(!map.has(u))map.set(u,[])
+ map.get(u)!.push(p)
+ }
+ const used=new Set(props.used)
+ const result=props.links.map((u,i)=>{
+ const products=map.get(u)||[],drive=u.startsWith('https://drive.google.com/')
+ const name=props.meta[u]?.name||products[0]?.title||tr('Image ','صورة ')+(i+1)
+ return {u,products,drive,name,used:used.has(u),text:[name,...products.flatMap(p=>[p.title,p.arabic,p.sku,p.category])].join(' ').toLowerCase()}
+ }).filter(x=>x.text.includes(query.value.trim().toLowerCase())&&(!category.value||x.products.some(p=>p.category===category.value))&&(!source.value||(source.value==='drive'?x.drive:source.value==='used'?x.used:!x.used)))
+ return sort.value==='name'?result.sort((a,b)=>a.name.localeCompare(b.name)):result
+})
+const chosen=computed(()=>entries.value.find(x=>x.u===candidate.value))
+watch([query,category,source],()=>{count.value=24;if(!chosen.value)select('')})
+
+return function draw() {
+  const {
+    ar,
+    links,
+    rows,
+    thumb,
+    drive,
+    busy,
+    error,
+    demo,
+    inline,
+    meta,
+    used,
+    queue,
+    stored
+  } = props;
+  return <><Dynamic as={inline ? 'section' : 'dialog'} ref={el => {
+      dialog.value = el;
+    }} aria-label="Media library" className={classes("mediaBox")} onCancel={($event: any) => {
+      busy && $event.preventDefault();
+    }} onDragOver={($event: any) => {
+      $event.preventDefault();
+      true($event);
+    }} onDrop={($event: any) => {
+      $event.preventDefault();
+      files($event.dataTransfer?.files);
+    }}><div className={classes("bar")}><h2>{tr('Media library', 'مكتبة الوسائط')} · {links.length}</h2>{!inline ? <button type="button" disabled={busy} aria-label="Close" onClick={($event: any) => {
+          dialog.value?.close();
+        }}>×</button> : null}</div><div className={classes("drop", {
+        drag: drag.value
+      })} onDragOver={($event: any) => {
+        $event.preventDefault();
+        drag.value = true;
+      }} onDragLeave={($event: any) => {
+        drag.value = false;
+      }}><UploadCloud size={30} /><div><strong>{tr('Drop images here', 'أفلت الصور هنا')}</strong><p>{demo ? tr('Demo · uploads disabled', 'العرض التجريبي · الرفع معطل') : tr('JPG, PNG, WebP · 5 MB each · Up to 20 files', 'حتى 20 صورة · 5 ميغابايت لكل صورة')}</p></div><input ref={el => {
+          file.value = el;
+        }} type="file" hidden multiple accept="image/webp,image/jpeg,image/png" onChange={($event: any) => {
+          files(file.value?.files);
+        }} /><button type="button" disabled={busy || demo} className={classes("primary")} onClick={($event: any) => {
+          drive ? file.value?.click() : emit('connect');
+        }}>{drive ? tr('Choose files', 'اختر الملفات') : tr('Connect Drive', 'ربط درايف')}</button></div>{!demo ? <p>{tr('Uploads are shared with anyone who has the link.', 'الصور المرفوعة متاحة لمن يملك الرابط.')}</p> : null}{!inline && error ? <p className={classes("error")}>{error}</p> : null}{queue.length ? <div aria-live="polite" className={classes("queue")}><progress value={queue.filter(x => x.done).length} max={queue.length} />{each(queue, q => <div className={classes("bar")}><span>{q.file.name}</span><b>{q.state}</b>{q.retry ? <button type="button" disabled={busy} onClick={($event: any) => {
+            emit('retry', q);
+          }}>{tr('Retry', 'إعادة المحاولة')}</button> : null}</div>)}</div> : null}<div className={classes("filters")}><label className={classes("searchFile")}><Search size={16} /><input type="search" value={query.value ?? ""} placeholder={tr('Search name or SKU', 'البحث بالاسم أو الرمز')} onChange={($event: any) => {
+            query.value = $event.target.value;
+          }} /></label><UiSelect value={source.value ?? ""} aria-label="Usage" items={[{
+          value: '',
+          label: tr('All images', 'كل الصور')
+        }, {
+          value: 'drive',
+          label: 'Google Drive'
+        }, {
+          value: 'used',
+          label: tr('In use', 'مستخدمة')
+        }, {
+          value: 'free',
+          label: tr('Unused', 'غير مستخدمة')
+        }]} onValueChange={($event: any) => {
+          source.value = $event;
+        }} /><UiSelect value={category.value ?? ""} aria-label="Category" items={[{
+          value: '',
+          label: tr('All categories', 'كل الفئات')
+        }, ...new Set(rows.map(p => p.category))]} onValueChange={($event: any) => {
+          category.value = $event;
+        }} /><UiSelect value={sort.value ?? ""} aria-label="Order" items={[{
+          value: 'recent',
+          label: tr('Library order', 'ترتيب المكتبة')
+        }, {
+          value: 'name',
+          label: tr('Name A–Z', 'الاسم')
+        }]} onValueChange={($event: any) => {
+          sort.value = $event;
+        }} /></div><div className={classes("content", {
+        selected: chosen.value
+      })}><div><div className={classes("assets")}>{each(entries.value.slice(0, count.value), x => <button type="button" aria-pressed={candidate.value === x.u} key={x.u} onClick={($event: any) => {
+              select(x.u);
+            }}><img src={thumb(x.u)} loading="lazy" referrerPolicy="no-referrer" alt="" /><span>{x.name}</span>{candidate.value === x.u ? <Check size={20} /> : null}</button>)}</div>{!entries.value.length ? <div className={classes("empty")}><Photo /><p>{links.length ? tr('No matching images', 'لا توجد نتائج') : tr('Upload images to start your library', 'ارفع الصور للبدء')}</p></div> : null}{entries.value.length > count.value ? <button type="button" onClick={($event: any) => {
+            count.value += 24;
+          }}>{tr('Load more', 'عرض المزيد')}</button> : null}</div>{chosen.value ? <div className={classes("detail")}><div className={classes("bar")}><strong>{chosen.value.name}</strong><button type="button" aria-label="Clear selection" onClick={($event: any) => {
+              select('');
+            }}>×</button></div><img key={candidate.value} src={thumb(candidate.value)} referrerPolicy="no-referrer" alt="" onLoad={($event: any) => {
+            preview($event);
+          }} onError={($event: any) => {
+            failed.value = true;
+          }} />{failed.value ? <p>{tr('Preview unavailable. Check Drive sharing.', 'تعذرت المعاينة. تحقق من المشاركة.')}</p> : null}<p>{dimensions.value}{meta[candidate.value]?.bytes ? ' · ' + Math.ceil(meta[candidate.value].bytes / 1024) + ' KB' : ''}</p><p>{chosen.value.used ? tr('In use', 'مستخدمة') : tr('Unused', 'غير مستخدمة')} · {chosen.value.products.map(p => p.sku).join(', ')}</p>{inline ? <React.Fragment><label>{tr('Library name', 'اسم الصورة')}<input maxLength="120" value={title.value ?? ""} placeholder={chosen.value.name} onChange={($event: any) => {
+                title.value = $event.target.value;
+              }} onBlur={($event: any) => {
+                title.value = title.value.trim();
+              }} /></label><button type="button" disabled={busy || !title.value || title.value === chosen.value.name} onClick={($event: any) => {
+              emit('rename', candidate.value, title.value);
+            }}>{tr('Rename', 'إعادة التسمية')}</button>{!chosen.value.used && stored.includes(candidate.value) ? <button type="button" disabled={busy} className={classes("danger")} onClick={($event: any) => {
+              emit('remove', candidate.value);
+            }}><Trash2 />{tr('Remove from library', 'إزالة من المكتبة')}</button> : null}</React.Fragment> : <button type="button" disabled={!ready.value || busy} className={classes("primary")} onClick={($event: any) => {
+            apply($event);
+          }}>{tr('Use image', 'استخدام الصورة')}</button>}</div> : null}</div></Dynamic></>;
+}
+})

@@ -38,7 +38,7 @@ assert.doesNotMatch(custom.body,/secret_block|secret_draft|secret_query/)
 cfg.theme.pages[0].visible=false
 assert.equal(storefront(new URL('https://example.org/pages/about'),rows,page,cfg).status,404)
 import {rateTable,convert} from './exchange.mjs'
-import {demoStore} from './console/app/demo.mjs'
+import {demoStore} from './react/app/demo.mjs'
 import {validate} from './shared.mjs'
 import {quote} from './commerce.mjs'
 const sample=demoStore()('catalog')
@@ -73,3 +73,9 @@ assert.throws(()=>calc({skus:['UNKNOWN']}),/unavailable/)
 assert.throws(()=>couponConfig({start:'2028-03-01',expiry:'2028-02-29'}))
 assert.throws(()=>couponConfig({start:'2028-02-31'}))
 console.log('Scheduled and SKU-scoped coupon checks passed')
+const automatic=settings({...sample.config,deals:[{...scoped,code:'AUTO',automatic:true},{...scoped,code:'LOW',value:20,automatic:true},{...scoped,code:'MANUAL',value:15}]})
+const autoQuote=code=>quote({market:'AE',code,lines:[['DEMO-102',2]]},structuredClone(sample.rows),automatic)
+assert.equal(autoQuote('').discount,20)
+assert.equal(autoQuote('manual').discount,6)
+assert.equal(autoQuote('').code,'AUTO')
+console.log('Automatic offers and manual override passed')

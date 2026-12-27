@@ -5,7 +5,7 @@
   "main": "worker.mjs",
   "scripts": {
     "test": "node test.mjs && node test-store.mjs",
-    "build": "npm --prefix console run generate && node pack.mjs",
+    "build": "npm --prefix react run generate && node pack.mjs",
     "setup": "node --env-file-if-exists=.env.local setup.mjs",
     "check": "npm test && npm run build"
   },

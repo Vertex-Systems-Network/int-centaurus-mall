@@ -1,12 +1,23 @@
 import {rateTable} from './exchange.mjs'
-import {authorized} from './sessions.mjs'
+import {identity,manage,log} from './sessions.mjs'
 import {neon} from '@neondatabase/serverless'
 import {settings,orders} from './commerce.mjs'
 import {validate} from './shared.mjs'
 export async function handle(req,env,sql){
  const reply=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store'}})
- if(!await authorized(req,env,sql))return reply({},401)
- if(new URL(req.url).pathname==='/api/orders')return orders(req,sql,'orders')
+ const user=await identity(req,env,sql)
+ if(!user)return reply({},401)
+ const path=new URL(req.url).pathname
+ if(path==='/api/drive'||path==='/api/team')return manage(req,env,sql,user)
+ if(path==='/api/orders'){
+ const data=req.method==='POST'?await req.clone().json().catch(()=>null):null
+ const write=req.method!=='GET'&&data?.action!=='search'
+ if(write&&user.role!=='Owner'&&(user.role!=='Fulfillment'||data?.action==='refund'))return reply({error:'Permission denied'},403)
+ const res=await orders(req,sql,'orders')
+ if(res.ok&&write)await log(sql,user,'Order '+String(data.id).slice(0,8)+' · '+(data.action||data.status))
+ return res
+ }
+ if(user.role!=='Owner')return reply({},403)
  if(req.method==='GET'&&new URL(req.url).searchParams.get('view')==='rates'){
  try{
  const res=await fetch('https://open.er-api.com/v6/latest/USD',{signal:AbortSignal.timeout(9000),cf:{cacheTtl:21600,cacheEverything:true}})
