@@ -1,3 +1,4 @@
+import {message,presets,qualifies} from './marketing.mjs'
 import {risk,terminal,settle} from './terminal.mjs'
 import {receipt} from './desk.mjs'
 import {requirements} from './addons/providers.mjs'
@@ -149,7 +150,9 @@ async function subscribe(env,input){
  if(!/^\S+@\S+\.\S+$/.test(email)||email.length>254||!input.consent)throw Error('Use a verified consent record')
  const hash=await emailKey(env,email)
  if(await env.ICM_VAULT.get('optout/'+hash))throw Error('Recipient opted out')
- await seal(env,'member/'+hash,{email,proof:String(input.consent).slice(0,300),at:Date.now()},31536000)
+ if(await unseal(env,'member/'+hash))return {message:'Already subscribed'}
+ await env.ICM_VAULT.put('frequent','mail',{expirationTtl:86400})
+ await seal(env,'member/'+hash,{email,market:input.market,proof:String(input.consent).slice(0,300),at:Date.now()},31536000)
  return {message:'Consent recorded for one year'}
 }
 async function reminder(req,env){
@@ -157,7 +160,8 @@ async function reminder(req,env){
  const input=await req.json()
  if(input.consent===true&&typeof input.email==='string'&&input.email.length<255&&Object.hasOwn(markets,input.market)){
  const hash=await emailKey(env,input.email)
- if(await unseal(env,'member/'+hash)&&!await env.ICM_VAULT.get('remind/'+hash)){await env.ICM_VAULT.put('frequent','mail',{expirationTtl:86400});await seal(env,'remind/'+hash,{market:input.market,at:Date.now(),lines:Array.isArray(input.lines)?input.lines.slice(0,60).filter(x=>Array.isArray(x)&&typeof x[0]==='string'&&x[0].length<=64&&Number.isInteger(x[1])&&x[1]>0&&x[1]<=99).map(([sku,n])=>[sku,n]):[]},86400)}
+ const stage=input.stage==='cart'?'cart':'checkout',old=await unseal(env,'remind/'+hash)
+ if(await unseal(env,'member/'+hash)&&(!old||old.stage==='cart'&&stage==='checkout')){await env.ICM_VAULT.put('frequent','mail',{expirationTtl:345600});await seal(env,'remind/'+hash,{stage,market:input.market,at:Date.now(),lines:Array.isArray(input.lines)?input.lines.slice(0,60).filter(x=>Array.isArray(x)&&typeof x[0]==='string'&&x[0].length<=64&&Number.isInteger(x[1])&&x[1]>0&&x[1]<=99).map(([sku,n])=>[sku,n]):[]},345600)}
  }
  return json({ok:true})
 }
@@ -179,22 +183,61 @@ async function schedule(env,input){
  await seal(env,key,{subject:input.subject,text:input.text,date,remaining:list.keys.map(x=>x.name.slice(7))},3024000)
  return {message:'Scheduled for '+list.keys.length+' members'}
 }
+async function lifecycle(sql,env,cfg){
+ const kv=env.ICM_VAULT
+ if(!cfg.activeMarkets?.some(m=>Object.keys(presets).some(k=>!['cart','checkout'].includes(k)&&cfg.marketing?.[m]?.[k]?.enabled)))return
+ const cursor=await kv.get('journeyCursor')
+ const list=await kv.list({prefix:'member/',limit:6,...(cursor?{cursor}:{})})
+ for(const {name} of list.keys){
+ const hash=name.slice(7),person=await unseal(env,name)
+ if(!person||await kv.get('cool/'+hash)||await kv.get('remind/'+hash))continue
+ const [last]=await sql`SELECT id,created_at,status,details->>'market' AS market,count(*) over()::int AS n FROM icm_orders WHERE lower(trim(details#>>'{buyer,email}'))=${person.email} AND status<>'Cancelled' ORDER BY created_at DESC LIMIT 1`
+ const m=last?.market||person.market,p=cfg.marketing?.[m]
+ if(!p||!cfg.activeMarkets.includes(m)||last&&last.status!=='Delivered')continue
+ const age=(Date.now()-(last?Date.parse(last.created_at):person.at))/3600000
+ const keys=last?['winback','vip','repeat','refill','review']:['welcome']
+ for(const k of keys){
+ const r=p[k]
+ if(!r?.enabled||!qualifies(k,last?.n||0)||age<r.hours||age>r.hours+72)continue
+ const id='flow-'+hash+'-'+k+'-'+(last?.id||person.at)
+ if(await kv.get(id))continue
+ await send(env,hash,r.subject,message(r,m,origin(env)+'/?market='+m),id)
+ await kv.put(id,'1',{expirationTtl:604800})
+ await kv.put('cool/'+hash,'1',{expirationTtl:86400})
+ break
+ }
+ }
+ if(list.cursor&&!list.list_complete){
+ await kv.put('journeyCursor',list.cursor,{expirationTtl:86400})
+ await kv.put('frequent','mail',{expirationTtl:86400})
+ }else if(cursor)await kv.delete('journeyCursor')
+}
 async function mailJobs(sql,env){
  const kv=env.ICM_VAULT
- for(const {name} of (await kv.list({prefix:'remind/',limit:5})).keys){
+ const [{cfg}={}]=await sql`SELECT jsonb_build_object('marketing',config->'marketing','activeMarkets',config->'activeMarkets') AS cfg FROM icm_catalog WHERE id=1`
+ const cursor=await kv.get('bagCursor'),batch=await kv.list({prefix:'remind/',limit:6,...(cursor?{cursor}:{})})
+ for(const {name} of batch.keys){
  const task=await unseal(env,name),hash=name.slice(7)
- if(!task||Date.now()-task.at<3600000)continue
+ if(!task)continue
+ const stage=task.stage||'checkout',r=cfg?.marketing?.[task.market]?.[stage]
+ if((stage==='cart'&&!r?.enabled)||r&&!r.enabled||cfg?.activeMarkets&&!cfg.activeMarkets.includes(task.market)){await kv.delete(name);continue}
+ if(Date.now()-task.at<(r?.hours||1)*3600000||await kv.get('cool/'+hash))continue
  const recipient=await unseal(env,'member/'+hash)
  if(recipient){
  const [order]=await sql`SELECT id FROM icm_orders WHERE lower(details#>>'{buyer,email}')=${recipient.email} AND created_at>=${new Date(task.at-60000).toISOString()}::timestamptz LIMIT 1`
  if(!order){
  const id=crypto.randomUUID()
  if(task.lines?.length)await seal(env,'resume/'+id,{market:task.market,lines:task.lines},604800)
- await send(env,hash,'Your saved bag','Resume shopping within seven days · '+origin(env)+'/?market='+task.market+(task.lines?.length?'#resume='+id:''),'bag-'+hash+'-'+task.at)
+ const url=origin(env)+'/?market='+task.market+(task.lines?.length?'#resume='+id:'')
+ await send(env,hash,r?.subject||'Your saved bag',r?message(r,task.market,url):'Resume shopping within seven days · '+url,'bag-'+hash+'-'+task.at)
+ await kv.put('cool/'+hash,'1',{expirationTtl:86400})
  }
  }
  await kv.delete(name)
  }
+ if(batch.cursor&&!batch.list_complete)await kv.put('bagCursor',batch.cursor,{expirationTtl:86400})
+ else if(cursor)await kv.delete('bagCursor')
+ if(cfg)await lifecycle(sql,env,cfg)
  const list=await kv.list({prefix:'campaign/',limit:10})
  for(const {name} of list.keys){
  const task=await unseal(env,name)

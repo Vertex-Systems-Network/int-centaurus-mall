@@ -56,7 +56,7 @@ export function Connections({api,market,rev,demo,refresh,onRevision,onFeatures,g
  {status.archives.map(key=><div className="line" key={key}><span>{key.slice(7)}</span><button onClick={()=>run('review',{key})}>Verify archive</button>
   {review===key&&<button onClick={()=>confirm('Export private customer, order and store data to this device?')&&run('download',{key})}>Export private copy</button>}
  {review===key&&<button onClick={()=>confirm('Restore missing products as unpriced drafts? Current products and orders are preserved.')&&run('restore',{key,rev})}>Recover missing products</button>}</div>)}</>}
- {k==='mail'&&!status.missing[k].length&&<><div className="toolrow">{field('email','Subscriber','email')}{field('consent','Consent evidence')}<button onClick={()=>run('member',{email:form.email,consent:form.consent})}>Record opt-in</button></div>
+ {k==='mail'&&!status.missing[k].length&&<><div className="toolrow">{field('email','Subscriber','email')}{field('consent','Consent evidence')}<button onClick={()=>run('member',{market,email:form.email,consent:form.consent})}>Record opt-in</button></div>
  {field('date','Start in local time','datetime-local')}{field('subject','Subject')}
  <textarea placeholder="Campaign message" value={form.text||''} onChange={e=>fields({...form,text:e.target.value})}/>
  <button disabled={!form.date} onClick={()=>confirm('Schedule delivery to all opted-in recipients?')&&run('schedule',{subject:form.subject,text:form.text,date:new Date(form.date).toISOString()})}>Schedule campaign</button>

@@ -1,3 +1,4 @@
+import {marketing,offers} from './marketing.mjs'
 import {policies,bundleSaving,signals,screenOrder} from './operations.mjs'
 import {business,taxes,reward,eligible,costed} from './business.mjs'
 import {advancedConfig,move} from './advanced.mjs'
@@ -68,6 +69,7 @@ export function settings(a={}){
  return {credit:!!d.credit,limit,buy,free,code,automatic:!!d.automatic,type:d.type,market:d.market,min:d.min,value:d.value,start,expiry,skus:[...new Set(skus)],minQty,enabled:!!d.enabled}
  })
  if(new Set(out.deals.map(d=>d.code+'-'+d.market)).size!==out.deals.length)throw Error('Duplicate code for this market')
+ out.marketing=marketing(a.marketing,out.deals)
  return out
 }
 export function quote(input,items,config,desk=false){
@@ -81,7 +83,7 @@ export function quote(input,items,config,desk=false){
  move(p,-n,'Checkout')
  return {sku,title:row.title,variant:row.variant,n,price:p.sale??p.price}
  })
- const subtotal=round(lines.reduce((s,x)=>s+x.price*x.n,0)),shipping=desk&&input.pos?0:config.shipping[m];let code=String(input.code||'').trim().toUpperCase()
+ const subtotal=round(lines.reduce((s,x)=>s+x.price*x.n,0)),shipping=(desk&&input.pos||config.marketing?.[m]?.threshold>0&&subtotal>=config.marketing[m].threshold)?0:config.shipping[m];let code=String(input.code||'').trim().toUpperCase()
  let discount=0
  const today=new Date().toISOString().slice(0,10)
  const manual=!!code
@@ -248,7 +250,7 @@ export async function orders(request,sql,action){
  }
  let updated
  const temporary=structuredClone(items)
- try{updated=quote({market:details.market,lines:input.lines,code:input.code},temporary,settings(await eligible(sql,state,details.market,input.id)))}
+ try{updated=quote({market:details.market,lines:input.lines,code:input.code},temporary,await offers(sql,settings(await eligible(sql,state,details.market,input.id)),{...input,market:details.market,buyer:details.buyer},input.id))}
  catch(err){return result({error:err.message},400)}
  if(input.action==='reprice')return result(updated)
  if(JSON.stringify(input.preview)!==JSON.stringify(updated))return stale()
@@ -322,7 +324,7 @@ export async function orders(request,sql,action){
  if(partner&&(input.grantRev!==rev||!input.company))return stale()
  const terminal=action==='terminal',manual=action==='manual',desk=terminal||manual||action==='deskQuote'||partner,pos=!partner&&desk&&input.pos===true
  let q
- try{q=quote({...input,pos},items,settings(await eligible(sql,state,input.market)),desk)}catch(e){return result({error:e.message},400)}
+ try{q=quote({...input,pos},items,await offers(sql,settings(await eligible(sql,state,input.market)),input),desk)}catch(e){return result({error:e.message},400)}
  if(action==='quote'||action==='deskQuote'||action==='partnerQuote')return result(q)
  if(input.total!==q.total)return stale()
  const buyer={}

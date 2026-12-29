@@ -57,3 +57,14 @@ HTTP 403 indicates a missing permission, disabled service, expired key or revoke
 5. Online card checkout reads the latest charge outcome when available. Elevated or highest risk adds a manual review flag. An unavailable score does not imply low risk. COD uses local signals only.
 
 Run browser-wholesale.py on a separate fresh local test server to exercise private checkout and revocation. All payment tests use simulated providers.
+
+## Marketing automations
+
+Choose the market, then Marketing → Marketing automations. Edit one or more flows, preview the email, then use Save changes. New presets start off. Saving the first plan for a market replaces the previous generic checkout reminder there. Turn on Unfinished checkout if you want to continue offering reminders. Saving an enabled flow makes its percentage code usable even if email delivery is unavailable. Set the percentage to zero for email alone. Disabling or renaming a code invalidates it immediately, including in older messages.
+
+- Set the free delivery threshold in market currency. Zero disables it. The bag and server use the merchandise subtotal before coupons, tax and delivery. Test just below the threshold and at the exact amount.
+- Enable the mail add-on, configure Resend and the sender, and verify the scheduled worker and vault. Record a consenting subscriber with evidence in the mail settings for the selected market. Do not import order addresses as subscribers. Test only with a controlled recipient. Unsubscription suppresses email. Automated messages use a 24-hour cooldown per address. Scheduled broadcasts are separate.
+- Welcome uses new subscriber registration time and no previous orders. Repeat, refill, win-back, loyalty and feedback use the latest non-cancelled order's market and creation date. Its current status must be Delivered. The send window lasts 72 hours after the delay. Existing subscribers without a recorded market need order history for order-based flows.
+- Cart and checkout reminders require an explicit request and matching subscription. A checkout request supersedes a pending cart request. Orders placed since the request suppress recovery. Recovery links last seven days. Prices and stock are checked again at checkout.
+- Codes are shared across recipients and limited per normalized email and market. Order counts exclude cancelled orders and span markets. Codes are not unique tokens and do not enforce inactivity, delivery, consent or abandonment. Keep the discount modest. The coupon field and delivery must be enabled in storefront settings. Use the message body to describe eligibility. The coupon line, link and unsubscribe footer are appended automatically.
+- Delivery is best effort. Each scheduled job scans up to six subscribers and six requested reminders. The scheduler can run daily in quiet periods. Do not promise delivery at a precise time.

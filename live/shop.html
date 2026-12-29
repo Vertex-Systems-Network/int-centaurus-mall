@@ -127,12 +127,22 @@ function toggle(k){wish.has(k)?wish.delete(k):wish.add(k);refresh();if(panel.ope
 function change(k,d){let n=Math.min((cart.get(k)||0)+d,byId.get(k).stock);if(n>(cart.get(k)||0))conversion('add_to_cart',[[k,n-(cart.get(k)||0)]])
  if(n>0)cart.set(k,n);else cart.delete(k);refresh();drawer(false)}
 const price=p=>'<b>'+money(p.sale??p.price)+(p.sale?' <del>'+money(p.price)+'</del>':'')+'</b>'
+ const send=async(path,data)=>{const r=await fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}),d=await r.json();if(!r.ok)throw Error(d.error||'Please try again.');return d}
 function drawer(saved){
  let a=saved?[...wish]:[...cart.keys()],total=0
  panel.innerHTML='<div class=spread><h2>'+text(saved?'wishlist':'bag')+'</h2><button class=round onclick="panel.close()">×</button></div>'+a.map(k=>{
  let p=byId.get(k),n=cart.get(k)||0;total+=n*(p.sale??p.price)
  return '<div class=line><a href="'+url(k)+'">'+photo(p)+'</a><div><a href="'+url(k)+'"><strong>'+esc(p.title)+'</strong></a><p>'+esc(p.variant)+'</p>'+price(p)+'<div class=row>'+(saved?'<button class=outline onclick="toggle(\''+k+'\')">'+t('Remove','حذف')+'</button>':'<div class=qty><button onclick="change(\''+k+'\',-1)">−</button><span>'+n+'</span><button '+(n>=p.stock?'disabled':'')+' onclick="change(\''+k+'\',1)">+</button></div><button onclick="change(\''+k+'\',-9999999)">'+t('Remove','حذف')+'</button>')+'</div></div></div>'
  }).join('')+(!a.length?'<div class=empty>'+text('emptyBag')+'</div>':saved?'':'<div class=note><div class=spread><strong>'+t('Subtotal','المجموع')+'</strong>'+money(total)+'</div><p>'+(fee!==null?'<button class=action onclick="startCheckout()">'+text('checkout')+'</button>':t('Your bag is saved on this device. Ordering is not open yet.','تم حفظ حقيبتك على هذا الجهاز. الطلبات غير متاحة بعد.'))+'</p></div>')+'<div class=note><button class=action onclick="panel.close()">'+text('browse')+'</button></div>'
+ if(!saved&&a.length&&fee!==null){
+ const threshold=brandInfo.threshold,area=panel.querySelector('.note')
+ if(threshold>0&&fee>0)area.insertAdjacentHTML('afterbegin','<p>'+(total+1e-8>=threshold?t('Free delivery unlocked','توصيل مجاني'):t('Free delivery in ','المتبقي للتوصيل المجاني ')+money(threshold-total))+'</p><progress style="width:100%;accent-color:#154831" max="'+threshold+'" value="'+Math.min(total,threshold)+'"></progress>')
+ if(!preview&&brandInfo.services?.reminders&&brandInfo.cartMail){
+ area.insertAdjacentHTML('beforeend','<form id="bagMail"><label>'+t('Subscriber email','بريد المشترك')+'<input type="email" required name="contact"></label><button class="outline">'+t('Email me a cart reminder','أرسل تذكيراً بالسلة')+'</button></form>')
+ $('bagMail').onsubmit=async e=>{e.preventDefault();const f=e.currentTarget,b=f.querySelector('button');b.disabled=true
+ try{await send('integrations/remind',{stage:'cart',market,lines:[...cart],email:f.elements.contact.value,consent:true});f.textContent=t('Reminder requested for subscribed addresses.','تم طلب تذكير للمشتركين.')}catch{b.disabled=false;b.textContent=t('Try again','حاول مجدداً')}}
+ }
+ }
  if(!saved&&label('cartNote'))panel.insertAdjacentHTML('beforeend','<p class=bodyCopy>'+text('cartNote')+'</p>')
  if(!panel.open)panel.showModal()
 }
@@ -322,10 +332,9 @@ function startCheckout(){
  panel.innerHTML='<div class=spread><h2>'+text('cod')+'</h2><button class=round onclick="drawer(false)">×</button></div><form class=stack id=orderForm>'+['name','email','phone','city','address'].map((key,i)=>'<label>'+t(['Full name','Email','Phone with country code','City','Delivery address'][i],['الاسم الكامل','البريد الإلكتروني','رقم الهاتف','المدينة','عنوان التوصيل'][i])+'<input name="'+key+'" type="'+(i===1?'email':i===2?'tel':'text')+'" minlength="2" maxlength="300" required></label>').join('')+'<label>'+t('Discount code','رمز الخصم')+'<input id=promo maxlength=329></label><button type=button id=apply class=outline>'+t('Apply code','تطبيق')+'</button><div class=note id=amount></div><label><input type=checkbox required> '+t('I agree to the','أوافق على')+' <a target=_blank rel=noreferrer href="'+esc(brandInfo.privacy)+'">'+t('Privacy policy','سياسة الخصوصية')+'</a>, <a target=_blank rel=noreferrer href="'+esc(brandInfo.shippingPolicy)+'">'+t('Shipping','الشحن')+'</a> & <a target=_blank rel=noreferrer href="'+esc(brandInfo.returns)+'">'+t('Returns','الإرجاع')+'</a></label><button class=action id=place disabled>'+text('place')+'</button></form>'
  panel.scrollTop=0
  let current=null,serial=0
- const send=async(path,data)=>{const r=await fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)}),d=await r.json();if(!r.ok)throw Error(d.error||'Please try again.');return d}
  const form=$('orderForm'),place=$('place'),amount=$('amount'),promo=$('promo'),apply=$('apply')
  if(!preview&&brandInfo.services?.online&&['AE','QA','SA'].includes(market))place.insertAdjacentHTML('beforebegin','<label><input type="checkbox" id="payOnline"> '+t('Pay by card instead of COD','الدفع بالبطاقة بدلاً من الدفع عند الاستلام')+'</label>')
- if(!preview&&brandInfo.services?.reminders){
+ if(!preview&&brandInfo.services?.reminders&&brandInfo.checkoutMail){
  place.insertAdjacentHTML('beforebegin','<label><input id="reminder" type="checkbox"> '+t('Email me a reminder for this bag if subscribed','أرسل تذكيراً إذا كنت مشتركاً')+'</label>')
  const remind=()=>{if($('reminder').checked&&form.elements.email.validity.valid)send('integrations/remind',{market,lines:[...cart],email:form.elements.email.value,consent:true}).catch(()=>{})}
  $('reminder').onchange=remind;form.elements.email.addEventListener('change',remind)
@@ -336,10 +345,11 @@ function startCheckout(){
  function invalidate(){serial++;pending(apply,false);amount.classList.remove("loadingAmount");amount.removeAttribute("aria-busy");current=null;place.disabled=true;amount.textContent=t('Apply code to recalculate.','طبّق الرمز لتحديث المبلغ')}
  async function recalc(){
  invalidate();const seq=serial;pending(apply,true);amount.classList.add('loadingAmount');amount.textContent='';amount.setAttribute('aria-busy','true')
- try{const body={lines:[...cart],market,code:promo.value},q=await send('quote',body);if(seq!==serial)return
+ try{const body={lines:[...cart],market,buyer:{email:form.elements.email.value},code:promo.value},q=await send('quote',body);if(seq!==serial)return
  current={...body,total:q.total};amount.innerHTML=t('Subtotal','المجموع')+' '+money(q.subtotal)+(q.bundle?'<br>'+esc(q.bundle):'')+(q.shippingDeal?'<br>'+esc(q.shippingDeal):'')+'<br>'+t('Delivery','التوصيل')+' '+money(q.shipping)+'<br>'+t('Discount','الخصم')+' −'+money(q.discount)+(q.vatRate?'<br>'+t('VAT','الضريبة')+' '+q.vatRate+'% '+money(q.vat)+(q.vatIncluded?t(' included',' شاملة'):''):'')+'<br><strong>'+t('Total','الإجمالي')+' '+money(q.total)+'</strong>';place.disabled=false
  }catch(e){if(seq===serial)amount.textContent=e.message}finally{if(seq===serial){pending(apply,false);amount.classList.remove('loadingAmount');amount.removeAttribute('aria-busy')}}
  }
+ form.elements.email.addEventListener('change',()=>{if(promo.value)recalc()})
  promo.oninput=invalidate;apply.onclick=recalc;recalc()
  form.onsubmit=async e=>{e.preventDefault();if(!current||place.disabled)return;place.disabled=true;apply.disabled=true;promo.disabled=true;pending(place,true)
  try{let o=await send($('payOnline')?.checked?'integrations/pay':'checkout',{...current,id,campaign,buyer:Object.fromEntries(new FormData(form))});if(o.url){location.assign(o.url);return}conversion('purchase',[...cart],current.total,o.id);cart.clear();refresh();panel.innerHTML='<h2>'+text('received')+'</h2><div class=note>'+t('Order reference','رقم الطلب')+' #'+esc(o.id.slice(0,8))+'<br>'+money(current.total)+'</div><a class=action href="/receipt#'+esc(o.receipt)+'">'+t('Track or request a return or cancellation','متابعة الطلب أو طلب إرجاع أو إلغاء')+'</a><button class=action onclick="location.reload()">'+t('Continue shopping','متابعة التسوق')+'</button>';panel.scrollTop=0}
