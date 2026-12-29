@@ -1,3 +1,4 @@
+import {ArrowUpRight as IconOut} from 'lucide-react'
 import React from 'react'
 import {requirements} from '../../addons/providers.mjs'
 const guides={
@@ -17,7 +18,7 @@ export function Guide({id,active=false}){
  const [title,setup,test,fix,url,example]=guides[id]
  return <details className="addon-guide"><summary>{title} · Setup & API guide</summary>
  <h3>1. Prepare</h3><p>{setup}</p>
- {url&&<a href={url} target="_blank" rel="noreferrer">Provider documentation ↗</a>}
+ {url&&<a href={url} target="_blank" rel="noreferrer">Provider documentation <IconOut size={15} aria-hidden="true"/></a>}
  <h3>2. Configure</h3>
  {!active?<p>Install and activate to see connection fields and request examples.</p>:<>
  {requirements[id].map(k=><p key={k}><b>{k}</b> · {hints[k]}</p>)}

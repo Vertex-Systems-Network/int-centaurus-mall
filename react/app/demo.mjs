@@ -77,9 +77,17 @@ export function demoStore(){
  for(const o of list){const buyer=o.details.buyer,email=buyer.email
  if(!groups.has(email))groups.set(email,{email,buyer,last_order:o.created_at,n:0})
  groups.get(email).n++}
- list=[...groups.values()].filter(x=>!data.segment||(data.segment==='first'?x.n===1:data.segment==='vip'?x.n>=5:data.segment==='due'?Date.parse(x.last_order)<=Date.now()-catalog.config.followDays*86400000:x.n>1))
+ list=[...groups.values()].filter(x=>{
+ const days=(Date.now()-Date.parse(x.last_order))/86400000
+ return !data.segment||({first:x.n===1,repeat:x.n>1,vip:x.n>=5,due:days>=catalog.config.followDays,recent:days<=30,lapsed:days>90,loyal:x.n>1&&days<=30})[data.segment]
+ })
+ }else{
+ list=list.filter(({details:d})=>(!data.tracking||(d.tracking?.trim()?'yes':'no')===data.tracking)&&(!data.payment||(data.payment==='cod'?!d.payment:data.payment==='refund'?!!d.refund:d.payment?.state===data.payment)))
  }
- list=list.filter(o=>JSON.stringify(o).toLowerCase().includes(data.q.toLowerCase()))
+ list=list.filter(o=>{
+ const date=new Date(o.last_order||o.created_at).toISOString().slice(0,10)
+ return (!data.from||date>=data.from)&&(!data.to||date<=data.to)&&JSON.stringify(o).toLowerCase().includes((data.q||'').toLowerCase())
+ })
  return structuredClone(list.map(x=>({...x,matches:list.length})))
  }
  const o=orders.find(x=>x.id===data.id)

@@ -1,3 +1,4 @@
+import {ArrowUpRight as IconOut} from 'lucide-react'
 import {markets} from '../../shared.mjs'
 import {currencies} from '../../locale.mjs'
 import {convert} from '../../exchange.mjs'
@@ -70,7 +71,7 @@ return function draw() {
             amount.value = $event.target.value === "" ? "" : Number($event.target.value);
           }} /></label> : <strong>{markets[base.value]}{value.value || '—'}</strong>}</div>{product ? <p>{tr('Apply a rate to one market, then save the product. Existing sale prices and stock stay unchanged. New markets start at zero stock.', 'طبّق السعر ثم احفظ المنتج. لا تتغير أسعار التخفيض أو المخزون.')}</p> : null}{loading.value ? <div className={classes("bones")}><i className={classes("sk-field")} /></div> : null}{error.value ? <p className={classes("error")}>{error.value}</p> : null}{table.value ? <p>{new Date(table.value.at).toLocaleString()} · {tr('Daily rates', 'أسعار يومية')}</p> : null}{table.value && !valid.value ? <p>{tr('Enter a positive amount and use rates less than 72 hours old.', 'أدخل مبلغًا موجبًا واستخدم أسعار آخر 72 ساعة.')}</p> : null}{valid.value ? <React.Fragment>{each(targets.value, m => <div className={classes("line")}><span>{currencies[m][ar ? 1 : 0]}</span><b>{markets[m]}{convert(value.value, base.value, m, table.value)}</b>{product ? <button type="button" onClick={($event: any) => {
             apply(m);
-          }}>{tr('Apply', 'تطبيق')}</button> : null}</div>)}</React.Fragment> : null}<div className={classes("bar")}><a href="https://www.exchangerate-api.com" target="_blank" rel="noreferrer">Rates By Exchange Rate API ↗</a><button type="button" disabled={loading.value} aria-busy={loading.value} onClick={($event: any) => {
+          }}>{tr('Apply', 'تطبيق')}</button> : null}</div>)}</React.Fragment> : null}<div className={classes("bar")}><a href="https://www.exchangerate-api.com" target="_blank" rel="noreferrer">Rates By Exchange Rate API <IconOut size={15} aria-hidden="true"/></a><button type="button" disabled={loading.value} aria-busy={loading.value} onClick={($event: any) => {
           update($event);
         }}>{tr('Refresh rates', 'تحديث الأسعار')}</button></div></section></>;
 }

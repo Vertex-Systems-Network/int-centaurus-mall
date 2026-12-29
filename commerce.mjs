@@ -145,9 +145,12 @@ export async function orders(request,sql,action){
  SELECT *,count(*) OVER()::int AS matches FROM grouped WHERE (NULLIF(${from},'')::date IS NULL OR last_order>=NULLIF(${from},'')::date) AND (NULLIF(${to},'')::date IS NULL OR last_order<NULLIF(${to},'')::date+1) AND (${segment}::text='' OR (${segment}='recent' AND last_order>=now()-interval '30 days') OR (${segment}='lapsed' AND last_order<now()-interval '90 days') OR (${segment}='loyal' AND n>1 AND last_order>=now()-interval '30 days') OR (${segment}='repeat' AND n>1) OR (${segment}='first' AND n=1) OR (${segment}='due' AND last_order<=now()-make_interval(days=>coalesce((SELECT (config->>'followDays')::int FROM icm_catalog WHERE id=1),30))) OR (${segment}='vip' AND n>=5)) ORDER BY last_order DESC,email LIMIT 50 OFFSET ${start}`
  return result(rows)
  }
+ const payFilter=params.get('payment')||'',trackingFilter=params.get('tracking')||''
  if(view==='Orders')return result(await sql`SELECT id,created_at,status,details,count(*) OVER()::int AS matches FROM icm_orders
  WHERE (${market}::text='' OR details->>'market'=${market}) AND (${status}::text='' OR status=${status})
- AND (NULLIF(${from},'')::date IS NULL OR created_at>=NULLIF(${from},'')::date) AND (NULLIF(${to},'')::date IS NULL OR created_at<NULLIF(${to},'')::date+1) AND (${email}::text='' OR lower(details#>>'{buyer,email}')=lower(${email}))
+ AND (NULLIF(${from},'')::date IS NULL OR created_at>=NULLIF(${from},'')::date) AND (NULLIF(${to},'')::date IS NULL OR created_at<NULLIF(${to},'')::date+1) AND (${payFilter}::text='' OR (${payFilter}='cod' AND details->>'payment' IS NULL) OR (${payFilter} IN ('paid','pending') AND details#>>'{payment,state}'=${payFilter}) OR (${payFilter}='refund' AND details->>'refund' IS NOT NULL))
+ AND (${trackingFilter}::text='' OR CASE WHEN coalesce(trim(details->>'tracking'),'')='' THEN 'no' ELSE 'yes' END=${trackingFilter})
+ AND (${email}::text='' OR lower(details#>>'{buyer,email}')=lower(${email}))
  AND strpos(lower(id::text||' '||details::text),lower(${q}::text))>0 ORDER BY created_at DESC,id LIMIT 50 OFFSET ${start}`)
  return result(await sql`SELECT id,created_at,status,details FROM icm_orders ORDER BY created_at DESC,id LIMIT 100 OFFSET ${start}`)
  }

@@ -1,3 +1,4 @@
+import {X as IconX} from 'lucide-react'
 import React,{useState} from 'react'
 import {observer} from 'mobx-react-lite'
 import * as Popover from '@radix-ui/react-popover'
@@ -14,7 +15,7 @@ export function Facet({label,items,values,change,single=false,ar}){
   change(next);search('');if(single)toggle(false)
  }
  return <div className="facet"><strong>{label}</strong>
- <div>{values.map(v=><button type="button" key={v} onClick={()=>choose(v)}>{v} ×</button>)}</div>
+ <div>{values.map(v=><button type="button" key={v} onClick={()=>choose(v)}>{v} <IconX size={16} aria-hidden="true"/></button>)}</div>
  <Popover.Root open={open} onOpenChange={v=>{toggle(v);search('')}}><Popover.Trigger type="button"><Search size={15}/>{ar?'بحث أو إضافة':'Search or add'} · {label}</Popover.Trigger>
  <Popover.Portal><Popover.Content className="choicesICM" sideOffset={4} collisionPadding={10}>
  <input aria-label={label} maxLength={single?180:70} placeholder={label} value={q} onChange={e=>search(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();const v=matches.find(s=>key(s)===key(clean))||(canAdd?clean:matches[0]);if(v)choose(v)}}}/>

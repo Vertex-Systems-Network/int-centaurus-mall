@@ -1,3 +1,4 @@
+import {X as IconX} from 'lucide-react'
 import {Studio} from './Studio'
 import {UploadCloud,Image as Photo,Check,Trash2,Search} from 'lucide-react'
 import {React,screen,Dynamic,each,classes,computed,ref,reactive,Library,UiSelect,UiSuggest,ImageField,ReactPanel,TabsRoot,TabsList,TabsTrigger,TabsContent} from "./runtime"
@@ -76,7 +77,7 @@ return function draw() {
       files($event.dataTransfer?.files);
     }}><div className={classes("bar")}><h2>{tr('Media library', 'مكتبة الوسائط')} · {links.length}</h2>{!inline ? <button type="button" disabled={busy} aria-label="Close" onClick={($event: any) => {
           dialog.value?.close();
-        }}>×</button> : null}</div><div className={classes("drop", {
+        }}><IconX size={16} aria-hidden="true"/></button> : null}</div><div className={classes("drop", {
         drag: drag.value
       })} onDragOver={($event: any) => {
         $event.preventDefault();
@@ -134,7 +135,7 @@ return function draw() {
             count.value += 24;
           }}>{tr('Load more', 'عرض المزيد')}</button> : null}</div> {replacing.value?<div className="box"><p>{tr('Select a replacement above, or upload a new image.','اختر صورة بديلة أو ارفع صورة جديدة')}</p><button type="button" onClick={()=>replacing.value=''}>{tr('Cancel','إلغاء')}</button>{chosen.value&&candidate.value!==replacing.value?<button type="button" disabled={busy} onClick={()=>{emit('replace',replacing.value,candidate.value);replacing.value=''}}>{tr('Apply replacement','تأكيد الاستبدال')}</button>:null}</div>:null}{chosen.value ? <div className={classes("detail")}><div className={classes("bar")}><strong>{chosen.value.name}</strong><button type="button" aria-label="Clear selection" onClick={($event: any) => {
               select('');
-            }}>×</button></div><img key={candidate.value} src={thumb(candidate.value)} referrerPolicy="no-referrer" alt="" onLoad={($event: any) => {
+            }}><IconX size={16} aria-hidden="true"/></button></div><img key={candidate.value} src={thumb(candidate.value)} referrerPolicy="no-referrer" alt="" onLoad={($event: any) => {
             preview($event);
           }} onError={($event: any) => {
             failed.value = true;

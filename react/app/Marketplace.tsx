@@ -1,3 +1,4 @@
+import {ArrowLeft as IconBack,ArrowRight as IconNext} from 'lucide-react'
 import {Community} from './Community'
 import {Guide} from './AddonGuide'
 import {Traffic} from './Traffic'
@@ -33,7 +34,7 @@ export function Market({status,run,selected,select,go}){
  <div className="bar"><h2>Add-ons</h2><button onClick={()=>open('backups')}><Database size={16}/> Backups</button></div>
  <div className="bar"><b>{active} active · {all.filter(x=>x.installed).length} installed · {all.length} available in catalog</b><span className="chip">{status.shipping==='manual'?'Manual tracking':'Shippo tracking'}</span></div>
  {!selected&&<div className="toolrow"><input type="search" placeholder="Search add-ons" value={q} onChange={e=>search(e.target.value)}/><Filter label="All categories" list={catalog.map(x=>x[2])} value={cat} set={group}/><Filter label="All states" list={['Available','Installed','Active','Disabled','Updates']} value={state} set={filter}/><button onClick={()=>{search('');filter('All states');group('All categories')}}>Clear</button></div>}
- {selected&&<button onClick={()=>open('')}>← All add-ons</button>}
+ {selected&&<button onClick={()=>open('')}><IconBack size={16} aria-hidden="true"/> All add-ons</button>}
  </section>
  {!selected&&<Community status={status} run={run}/>}
  {!selected&&<div className="extensions">{!rows.length&&<p>No matches. Clear the filters to browse all add-ons.</p>}
@@ -50,7 +51,7 @@ export function Market({status,run,selected,select,go}){
  <button disabled={x.version>=x.latest} onClick={()=>change('update')}>{x.version<x.latest?'Update to v'+x.latest:'Up to date'}</button>
  <button className="danger" onClick={()=>confirm('Uninstall and delete saved settings and credentials? Order history stays intact.')&&change('remove')}>Uninstall</button></div>
  {!x.enabled&&<p>Activate to unlock the tools and connection settings.</p>}
- {x.enabled&&['analytics','visitors'].includes(selected)&&<button onClick={()=>go(selected==='analytics'?'Analytics':'Visitors')}>Open dashboard →</button>}
+ {x.enabled&&['analytics','visitors'].includes(selected)&&<button onClick={()=>go(selected==='analytics'?'Analytics':'Visitors')}>Open dashboard <IconNext size={16} aria-hidden="true"/></button>}
  {selected==='analytics'&&x.enabled&&<p>Manage optional conversion pixels in Business → Rewards. Configure public IDs only after reviewing consent settings.</p>}{selected==='visitors'&&<><label>Custom events · comma separated<input value={names} placeholder="custom_size_guide, custom_wishlist" onChange={e=>set(e.target.value)}/></label><button onClick={()=>change('preferences')}>Save event list</button>
  {x.enabled&&<p>After consent, call <code>window.icmTrack('custom_size_guide')</code> for a saved event. Up to 20 names. No personal data. Events expire after 30 days, including after uninstall.</p>}</>}
  </section>}

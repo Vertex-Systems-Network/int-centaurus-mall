@@ -137,7 +137,7 @@ export function Business({analytics,rows,cfg,commit,market,api,refresh,demo,tab,
  const b=cfg.business,save=(updates,items=rows)=>commit({...cfg,business:{...b,...updates}},items)
  const low=rows.filter(p=>p.prices[market]?.stock<=b.low&&p.status==='Active')
  const open=b.purchases.filter(p=>p.market===market&&['Ordered','In transit'].includes(p.status))
- return <div className="stack"><div className="bar">{['Alerts','Purchasing','Manual orders','Reports','Rewards','Tax & invoices','Backups'].filter(k=>k!=='Reports'||analytics).map(k=><button key={k} className={tab===k?'primary':''} onClick={()=>setTab(k)}>{k}</button>)}</div>
+ return <div className="stack"><div className="sectionTabs" role="group" aria-label="Business">{['Alerts','Purchasing','Manual orders','Reports','Rewards','Tax & invoices','Backups'].filter(k=>k!=='Reports'||analytics).map(k=><button key={k} aria-pressed={tab===k} className={tab===k?'primary':''} onClick={()=>setTab(k)}>{k}</button>)}</div>
  {tab==='Alerts'?<section className="box toolkit"><h2>Notification center · {market}</h2>
  <p>{low.length} low stock · {open.length} open purchases · {b.drafts.filter(d=>d.market===market).length} draft orders</p>
  {low.map(r=><div key={r.sku} className="line">{r.title} · {r.sku}<b>{r.prices[market].stock} left</b></div>)}

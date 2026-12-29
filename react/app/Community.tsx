@@ -1,3 +1,4 @@
+import {ArrowUpRight as IconOut} from 'lucide-react'
 import React,{useState} from 'react'
 import {manifest} from '../../addons/community.mjs'
 export function Community({status,run}){
@@ -8,7 +9,7 @@ export function Community({status,run}){
  const update=(mode,provider='')=>run('configure',{provider:'community',mode:'community',report:{mode,provider,package:mode==='publish'?pkg:null}})
  return <details className="box addon-guide"><summary>Community reports · {packs.length} listings</summary>
  <p>Authors can share a JSON report with a store owner. Publishing makes its definition public. No scripts, customer data, keys or URLs are required. Author labels are self-declared.</p>
- <a target="_blank" rel="noreferrer" href="/api/integrations/community">Public catalog JSON ↗</a>
+ <a target="_blank" rel="noreferrer" href="/api/integrations/community">Public catalog JSON <IconOut size={15} aria-hidden="true"/></a>
  <details><summary>Developer guide & package review</summary>
  <p>Use a unique report- ID and a positive integer version. Choose 1–10 built-in or custom event names. To update, keep the ID and author and increase the version. Reports use existing Visitor tracking events. Configure any custom names there first.</p>
  <pre>{JSON.stringify({id:'report-cart',author:'Store team',name:'Cart actions',version:1,events:['add_to_cart','begin_checkout','purchase']},null,2)}</pre>

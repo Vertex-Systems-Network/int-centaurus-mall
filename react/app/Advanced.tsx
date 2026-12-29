@@ -1,3 +1,4 @@
+import {X as IconX,Plus as IconPlus} from 'lucide-react'
 import {digits,markets} from '../../shared.mjs'
 import React,{useState} from 'react'
 import {observer} from 'mobx-react-lite'
@@ -10,8 +11,8 @@ export const Specifications=observer(function Specifications({p,rows,ar}){
  <Facet label={ar?'نوع المنتج':'Product type'} items={rows.map(r=>r.kind)} single values={p.kind?[p.kind]:[]} change={v=>p.kind=v[0]||''} ar={ar}/>
  <label>Barcode / GTIN<input maxLength={90} value={p.barcode||''} onChange={e=>p.barcode=e.target.value}/></label>
  <h3>Unit cost & margin</h3>{Object.entries(p.prices).map(([m,a]:any)=>{const price=a.sale||a.price;return <label key={m}>{markets[m]} · {price>0&&a.cost!=null?((price-a.cost)/price*100).toFixed(1)+'%':'—'}<input type="number" min={0} step="any" value={a.cost??''} onChange={e=>a.cost=e.target.value===''?null:Number(e.target.value)}/></label>})}
- {(p.attributes||[]).map((x,i)=><div className="toolrow" key={i}><label>Field<input required maxLength={60} value={x.name} onChange={e=>x.name=e.target.value}/></label><label>Value<input required maxLength={300} value={x.value} onChange={e=>x.value=e.target.value}/></label><button type="button" aria-label="Remove field" onClick={()=>p.attributes.splice(i,1)}>×</button></div>)}
- <button type="button" disabled={p.attributes?.length>=24} onClick={()=>p.attributes=[...p.attributes||[],{name:'',value:''}]}>{ar?'إضافة حقل':'+ Custom field'}</button>
+ {(p.attributes||[]).map((x,i)=><div className="toolrow" key={i}><label>Field<input required maxLength={60} value={x.name} onChange={e=>x.name=e.target.value}/></label><label>Value<input required maxLength={300} value={x.value} onChange={e=>x.value=e.target.value}/></label><button type="button" aria-label="Remove field" onClick={()=>p.attributes.splice(i,1)}><IconX size={16} aria-hidden="true"/></button></div>)}
+ <button type="button" disabled={p.attributes?.length>=24} onClick={()=>p.attributes=[...p.attributes||[],{name:'',value:''}]}><IconPlus size={16} aria-hidden="true"/>{ar?'إضافة حقل':'Custom field'}</button>
  </section>
 })
 function Condition({r,set}){
@@ -31,7 +32,7 @@ export const Rules=observer(function Rules({rows,market,cfg,save,ar}){
  <label>Match conditions<UiSelect value={r.mode||'All'} items={['All','Any']} onValueChange={mode=>set({...r,mode})}/></label>
  <Condition r={r} set={set}/>
  {(r.more||[]).map((v,i)=><div key={i}><Condition r={v} set={next=>set({...r,more:r.more.map((x,j)=>j===i?next:x)})}/><button type="button" onClick={()=>set({...r,more:r.more.filter((_,j)=>i!==j)})}>Remove condition</button></div>)}
- <button type="button" disabled={r.more?.length>=9} onClick={()=>set({...r,more:[...r.more||[],{field:'brand',value:'',op:'is'}]})}>+ Condition</button>
+ <button type="button" disabled={r.more?.length>=9} onClick={()=>set({...r,more:[...r.more||[],{field:'brand',value:'',op:'is'}]})}><IconPlus size={16} aria-hidden="true"/> Condition</button>
  <button className="primary">{cfg.rules.some(x=>x.name===r.name.trim())?'Update rule':'Save rule'} · {r.value?count(r):0} SKUs</button></form></details>
 })
 export const Locations=observer(function Locations({rows,market,save,dirty,ar}){
@@ -48,8 +49,8 @@ export const Locations=observer(function Locations({rows,market,save,dirty,ar}){
  <input type="search" placeholder="Find product or SKU" value={q} onChange={e=>set(e.target.value)}/>
  <UiSelect items={[{label:'Select SKU',value:''},...options.map(p=>({value:p.sku,label:p.sku+' · '+p.title}))]} value={sku} onValueChange={v=>{pick(v);edit(null);origin('');dest('')}}/>
  {a&&<><p>{a.stock} total · {free} unassigned. Sales use unassigned units first, then locations in order. Returns go to unassigned stock.</p>
- {list.map((x,i)=><div className="toolrow" key={i}><label>Location<input maxLength={60} value={x.name} onChange={e=>change(i,{name:e.target.value})}/></label><label>Units<input type="number" min={0} value={x.qty} onChange={e=>change(i,{qty:Number(e.target.value)})}/></label><button onClick={()=>edit(list.filter((_,j)=>j!==i))}>×</button></div>)}
- <div className="bar"><button disabled={list.length>=25} onClick={()=>edit([...list,{name:'',qty:0}])}>+ Location</button><button className="primary" disabled={dirty||!bins||free<0} onClick={()=>save(sku,list)}>Save allocation</button></div>
+ {list.map((x,i)=><div className="toolrow" key={i}><label>Location<input maxLength={60} value={x.name} onChange={e=>change(i,{name:e.target.value})}/></label><label>Units<input type="number" min={0} value={x.qty} onChange={e=>change(i,{qty:Number(e.target.value)})}/></label><button aria-label="Remove location" onClick={()=>edit(list.filter((_,j)=>j!==i))}><IconX size={16} aria-hidden="true"/></button></div>)}
+ <div className="bar"><button disabled={list.length>=25} onClick={()=>edit([...list,{name:'',qty:0}])}><IconPlus size={16} aria-hidden="true"/> Location</button><button className="primary" disabled={dirty||!bins||free<0} onClick={()=>save(sku,list)}>Save allocation</button></div>
  {list.length>=2&&!bins&&<details className="toolkit"><summary>Transfer between locations</summary>
  <label>From<UiSelect items={[{value:'',label:'Source'},...list.map(b=>b.name)]} value={from} onValueChange={origin}/></label>
  <label>To<UiSelect items={[{value:'',label:'Destination'},...list.map(b=>b.name)]} value={to} onValueChange={dest}/></label>

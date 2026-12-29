@@ -20,7 +20,7 @@ p.get_by_label('Title',exact=True).fill('Scarf')
 p.get_by_label('SKU',exact=True).fill('ABC')
 p.locator('input:invalid').first.fill('23')
 p.get_by_label('URL handle').fill('silk-scarf')
-btn('+ Custom field');p.get_by_label('Field',exact=True).fill('Material');p.get_by_label('Value',exact=True).fill('Silk')
+btn('Custom field');p.get_by_label('Field',exact=True).fill('Material');p.get_by_label('Value',exact=True).fill('Silk')
 p.locator('input[type=number][value="0"]').last.fill('10');btn('Save product');p.wait_for_timeout(500)
 def data():return p.evaluate("async()=>await (await fetch('/api/catalog')).json()")
 d=data()
@@ -35,11 +35,11 @@ p.get_by_label('Price adjustment').fill('30');btn('Apply prices');p.wait_for_tim
 assert data()['rows'][0]['prices']['AE']['price']==30
 print('bulk prices OK')
 click('Collections');p.locator('summary').filter(has_text='Automatic collections').click()
-p.get_by_label('Collection name').fill('New');p.get_by_label('Rule value').fill('Fashion');btn('+ Condition');p.get_by_label('Rule value').last.fill('Fleur');btn('Save rule · 1 SKUs')
+p.get_by_label('Collection name').fill('New');p.get_by_label('Rule value').fill('Fashion');btn('Condition');p.get_by_label('Rule value').last.fill('Fleur');btn('Save rule · 1 SKUs')
 p.wait_for_timeout(450);d=data();assert d['config']['rules'][0]['name']=='New'
 print('rules OK')
-click('Inventory');p.locator('summary').filter(has_text='Locations').click();click('Select SKU');click('ABC · Scarf');btn('+ Location')
-p.get_by_label('Location',exact=True).fill('Dubai');p.get_by_label('Units',exact=True).first.fill('5');btn('+ Location');p.get_by_label('Location',exact=True).last.fill('Shop');btn('Save allocation');p.wait_for_timeout(450);d=data();assert d['rows'][0]['prices']['AE']['locations'][0]['name']=='Dubai'
+click('Inventory');p.locator('summary').filter(has_text='Locations').click();click('Select SKU');click('ABC · Scarf');btn('Location')
+p.get_by_label('Location',exact=True).fill('Dubai');p.get_by_label('Units',exact=True).first.fill('5');btn('Location');p.get_by_label('Location',exact=True).last.fill('Shop');btn('Save allocation');p.wait_for_timeout(450);d=data();assert d['rows'][0]['prices']['AE']['locations'][0]['name']=='Dubai'
 click('Transfer between locations');click('Source');click('Dubai');click('Destination');click('Shop');btn('Transfer now');p.wait_for_timeout(600);d=data()
 assert d['rows'][0]['prices']['AE']['locations'][1]['qty']==1
 p.get_by_label('Transfer tracking reference').fill('Ref1');btn('Dispatch transfer');p.wait_for_timeout(500)
@@ -76,7 +76,14 @@ d=data();d['config'].update(dict(shipping={'AE':0},email='qa@example.org',privac
 d['rows'][0]['prices']['AE']['stock']=10
 assert p.evaluate("async d=>(await fetch('/api/catalog',{method:'PUT',body:JSON.stringify(d),headers:{'Content-Type':'application/json'}})).status",d)==200
 print(p.evaluate("""async()=>{let r=await fetch('/api/checkout',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({lines:[['ABC',1]],id:crypto.randomUUID(),market:'AE',total:30,buyer:{name:'Test Person',phone:'123456789',address:'Test address',city:'Test',email:'qa@example.org'}})});return r.status}"""))
-p.reload();p.locator('nav button').filter(has_text='Orders').first.click();p.locator('button.line').filter(has_text='Test Person').first.click()
+p.reload();p.locator('nav button').filter(has_text='Orders').first.click()
+p.locator('button.line').filter(has_text='Test Person').first.wait_for()
+p.get_by_label('Payment',exact=True).click()
+p.get_by_role('option',name='Card paid').click()
+p.locator('form.orderFilters button.primary').click()
+p.get_by_text('No matching records',exact=True).wait_for()
+p.locator('form.orderFilters').get_by_text('Clear',exact=True).click()
+p.locator('button.line').filter(has_text='Test Person').first.click()
 assert 'Get shipping rates' not in p.locator('main').inner_text()
 p.get_by_label('Carrier',exact=True).fill('Manual carrier')
 p.get_by_label('Tracking number').fill('ABC-123')

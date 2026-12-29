@@ -1,3 +1,4 @@
+import {X as IconX,Plus as IconPlus} from 'lucide-react'
 import React,{useState} from 'react'
 import {markets} from '../../shared.mjs'
 const translate=ar=>(en,arabic)=>ar?arabic:en
@@ -45,7 +46,7 @@ function Rule({d,active,ar,products,change,remove}){
  </div>
  <details><summary>{t('Eligible products','المنتجات المؤهلة')} · {skus.length||t('All products','كل المنتجات')}</summary>
  <p>{t('Leave empty for all products. Only selected units count toward quantity and product discounts. Shipping discounts cover the entire delivery fee.','اتركها فارغة للكل. تحسب الكمية والخصم على المنتجات المختارة فقط. خصم الشحن يغطي الرسوم بالكامل.')}</p>
- <div className="row choices">{skus.map(s=><button key={s} type="button" onClick={()=>patch('skus',skus.filter(k=>k!==s))}>{s} ×</button>)}</div>
+ <div className="row choices">{skus.map(s=><button key={s} type="button" onClick={()=>patch('skus',skus.filter(k=>k!==s))}>{s} <IconX size={16} aria-hidden="true"/></button>)}</div>
  <input type="search" value={query} placeholder={t('Search product or SKU','بحث بالاسم أو الرمز')} onChange={e=>search(e.target.value)}/>
  <div className="ruleProducts">{items.map(p=><label className="check" key={p.sku}><input type="checkbox" checked={skus.includes(p.sku)} onChange={e=>patch('skus',e.target.checked?[...skus,p.sku]:skus.filter(k=>k!==p.sku))}/>{p.sku} · {ar&&p.arabic||p.title}</label>)}</div>
  </details>
@@ -59,7 +60,7 @@ export function Discounts({analytics,ar,initial,market,active,products,report,up
  function save(next){setRules(next);update(next.map(x=>x.d))}
  function add(){find("");save([{key:crypto.randomUUID(),d:{code:'',market,type:'Percent',min:0,minQty:1,value:10,start:'',expiry:'',skus:[],enabled:true}},...rules])}
  return <div className="stack">
- <section className="box"><div className="bar"><strong>{t('Best automatic offer applies. A manual code replaces it. Dates include the final day in UTC.','رمز واحد لكل طلب. التواريخ شاملة بالتوقيت العالمي.')}</strong><button className="primary" type="button" onClick={add}>+ {t('New discount','خصم جديد')}</button></div>
+ <section className="box"><div className="bar"><strong>{t('Best automatic offer applies. A manual code replaces it. Dates include the final day in UTC.','رمز واحد لكل طلب. التواريخ شاملة بالتوقيت العالمي.')}</strong><button className="primary" type="button" onClick={add}><IconPlus size={16} aria-hidden="true"/> {t('New discount','خصم جديد')}</button></div>
  {analytics&&<details><summary>{t('Discount performance','أداء الخصومات')} · {report.length}</summary><p>{t('All time, excluding cancellations and returns','باستثناء الإلغاءات والمرتجعات')}</p>
  <div className="scroll"><table><thead><tr>{[t('Code','الرمز'),t('Orders','الطلبات'),t('Discount','الخصم'),t('Order value','قيمة الطلبات')].map(s=><th key={s}>{s}</th>)}</tr></thead>
  <tbody>{report.map(c=><tr key={c.code+c.market}><td>{c.code}</td><td>{c.uses}</td><td>{money(c.discount,c.market)}</td><td>{money(c.value,c.market)}</td></tr>)}</tbody></table></div></details>}</section>

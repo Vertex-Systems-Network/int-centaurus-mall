@@ -1,3 +1,5 @@
+import {ArrowUp as Asc,ArrowDown as Desc} from 'lucide-react'
+import {X as IconX} from 'lucide-react'
 import React,{useRef,useState,useEffect,useLayoutEffect,useImperativeHandle,useContext} from 'react'
 import {observable,configure,autorun,reaction} from 'mobx'
 import {observer} from 'mobx-react-lite'
@@ -54,10 +56,11 @@ export const ImageField=observer(function ImageField({value,label,onValueChange}
  return <div><strong>{label}</strong><div className="row" style={{flexWrap:'wrap',marginBlock:8}}>
  {value&&<img src={thumb(value)} alt={label} style={{width:70,height:60,objectFit:'contain'}}/>}
  <button type="button" onClick={()=>pick(onValueChange)}>{ar.value?'اختيار صورة':'Choose image'}</button>
- {value&&<button type="button" onClick={()=>onValueChange('')} aria-label="Remove">×</button>}</div></div>
+ {value&&<button type="button" onClick={()=>onValueChange('')} aria-label="Remove"><IconX size={16} aria-hidden="true"/></button>}</div></div>
 })
 export const UiSelect=observer(function UiSelect({items,value,onValueChange,onChange,disabled,...attrs}:any){
- const list=items.map(x=>typeof x==='object'?x:{label:String(x),value:x})
+ const list=Array.from(new Map(items.map(x=>typeof x==='object'?x:{label:String(x),value:x}).map(x=>[String(x.value),x])).values())
+ const labelFor=x=>typeof x.label==='string'&&['Stock ↑','Stock ↓','Price ↑','Price ↓'].includes(x.value)?x.label.replace(/[↑↓]/g,'').trim():x.label
  const trigger=useRef<HTMLButtonElement>(null)
  const [target,setTarget]=useState(null)
  useLayoutEffect(()=>setTarget(trigger.current?.closest('dialog')||document.body),[])
@@ -67,7 +70,7 @@ export const UiSelect=observer(function UiSelect({items,value,onValueChange,onCh
  }}>
  <Select.Trigger className="uiSelect" ref={trigger} {...attrs}><Select.Value placeholder="—"/><ChevronDown size={15}/></Select.Trigger>
  {target&&<Select.Portal container={target}><Select.Content position="popper" sideOffset={5} collisionPadding={10} className="uiOptions"><Select.Viewport>
- {list.map(x=><Select.Item key={x.value} className="uiOption" value={'v:'+x.value} disabled={x.disabled}><Select.ItemText>{x.flag&&<img src={x.flag} alt=""/>} {x.label}</Select.ItemText><Select.ItemIndicator><Check size={16}/></Select.ItemIndicator></Select.Item>)}
+ {list.map(x=><Select.Item key={x.value} className="uiOption" value={'v:'+x.value} disabled={x.disabled}><Select.ItemText>{x.flag&&<img src={x.flag} alt=""/>} {labelFor(x)}{['Stock ↑','Price ↑'].includes(x.value)?<Asc size={15} aria-label="Ascending"/>:['Stock ↓','Price ↓'].includes(x.value)?<Desc size={15} aria-label="Descending"/>:null}</Select.ItemText><Select.ItemIndicator><Check size={16}/></Select.ItemIndicator></Select.Item>)}
  </Select.Viewport></Select.Content></Select.Portal>}
  </Select.Root>
 })

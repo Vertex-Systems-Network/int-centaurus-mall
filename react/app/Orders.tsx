@@ -1,3 +1,4 @@
+import {ArrowLeft as IconBack,ArrowRight as IconNext} from 'lucide-react'
 import {ShippingPanel} from './Shipping'
 import {Dispatch} from './Connections'
 import {Parts} from './Business'
@@ -24,12 +25,12 @@ function focus(o:any){
  for(const k of Object.keys(form))form[k]=o?.details[k]||''
 }
 const invoice=ref(false)
-const from=ref(''),to=ref('')
+const payment=ref(''),tracking=ref(''),from=ref(''),to=ref('')
 const segment=ref(''),filters=ref<any>({})
 async function search(start=0,fresh=true){
  if(loading.value)return
  loading.value=true;error.value=''
- if(fresh)filters.value={from:from.value,to:to.value,action:'search',segment:segment.value,view:customers.value?'Customers':'Orders',q:q.value,status:status.value,market:market.value,email:email.value}
+ if(fresh)filters.value={payment:customers.value?'':payment.value,tracking:customers.value?'':tracking.value,from:from.value,to:to.value,action:'search',segment:segment.value,view:customers.value?'Customers':'Orders',q:q.value,status:status.value,market:market.value,email:email.value}
  try{
  const list=await props.api('orders',{...filters.value,offset:start})
  rows.value=list;total.value=list[0]?.matches||0;offset.value=start
@@ -66,7 +67,7 @@ return function draw() {
   } = props;
   return <>{error.value ? <div role="alert" className={classes("error")}>{l(error.value)}</div> : null}{current.value ? <React.Fragment><div className={classes("bar noPrint")}><button disabled={!!saving.value} onClick={($event: any) => {
           back($event);
-        }}>← {l(page)}</button><button onClick={($event: any) => {
+        }}><IconBack size={16} aria-hidden="true"/> {l(page)}</button><button onClick={($event: any) => {
           invoice.value=false;setTimeout(printOrder,60);
         }}>{tr('Print packing slip', 'طباعة إيصال الشحن')}</button><button onClick={()=>{invoice.value=true;setTimeout(printOrder,60)}}>{tr('Print invoice','طباعة الفاتورة')}</button></div><div className={classes("split slip")}><section className={classes("box")}><h2>{props.cfg.name} · {invoice.value?(current.value.details.payment?'Card invoice':'COD invoice'):'Packing slip'}</h2><small>{current.value.id}</small><br/><small>{l(current.value.status)} · {new Date(current.value.created_at).toLocaleString()}</small><h2>#{current.value.id.slice(0, 8)}</h2>{each(current.value.details.lines, x => <div className={classes("line")}>{x.title} · {x.sku} × {x.n}<b>{money(x.n * x.price, current.value.details.market)}</b></div>)}{each(['subtotal', 'shipping', 'discount'], k => <div className={classes("line")}>{l(k[0].toUpperCase() + k.slice(1))}{k === 'discount' ? current.value.details.code : ''}<b>{money(current.value.details[k], current.value.details.market)}</b></div>)} {current.value.details.vatRate?<p>VAT {current.value.details.vatRate}% · {money(current.value.details.vat,current.value.details.market)} {current.value.details.vatIncluded?'included':''} · {current.value.details.taxNumber}</p>:null}
  {invoice.value?<p style={{whiteSpace:'pre-wrap'}}>{props.cfg.business.invoice}</p>:null}<h2>{current.value.details.payment?.state||'COD'} · {money(current.value.details.total, current.value.details.market)}</h2><div className={classes("row noPrint")} style={Object.assign({}, {
@@ -87,7 +88,7 @@ return function draw() {
               save();
             }}>{l('Save changes')}</button>{saved.value && !changed.value ? <p>{l('Saved to Neon')}</p> : null}</fieldset><div className="noPrint">{!current.value.details.payment?<Refund key={current.value.id} order={current.value} owner={props.role==='Owner'} demo={props.demo} api={props.api} ar={ar} refresh={()=>emit('refresh')}/>:<p>{current.value.details.refund?.status}</p>}</div></section></div></React.Fragment> : <section className={classes("box")}>{email.value&&props.role==='Owner'?<CustomerFile buyer={rows.value[0]?.details?.buyer} key={email.value} email={email.value} cfg={props.cfg} save={props.saveProfile}/>:null}{email.value ? <button disabled={loading.value} onClick={($event: any) => {
         historyFor('');
-      }}>← {l('Customers')} · {email.value}</button> : null}<form className={classes("filters")} onSubmit={($event: any) => {
+      }}><IconBack size={16} aria-hidden="true"/> {l('Customers')} · {email.value}</button> : null}<form className="filters orderFilters" onSubmit={($event: any) => {
         $event.preventDefault();
         search();
       }}><input type="search" maxLength="300" value={q.value ?? ""} placeholder={tr('Search full history', 'بحث في كل السجلات')} onChange={($event: any) => {
@@ -120,9 +121,9 @@ return function draw() {
           label: l(value)
         }))]} onValueChange={($event: any) => {
           status.value = $event;
-        }} /> : null}<label>{customers.value?'Last order from':'Ordered from'}<input type="date" value={from.value} onChange={e=>from.value=e.target.value}/></label><label>Through<input type="date" value={to.value} onChange={e=>to.value=e.target.value}/></label><button type="button" onClick={()=>{from.value=to.value=segment.value=q.value=market.value=status.value='';search()}}>Clear</button><button aria-busy={loading.value} disabled={loading.value} className={classes("primary")}>{tr('Search', 'بحث')}</button></form>{loading.value ? <div className={classes("bones")}>{each(5, n => <i className={classes("sk-field")} />)}</div> : <React.Fragment>{!rows.value.length ? <p className={classes("empty")}>{tr('No matching records', 'لا توجد نتائج')}</p> : <React.Fragment>{customers.value ? <React.Fragment>{each(rows.value, c => <button className={classes("line")} onClick={($event: any) => {
+        }} /> : null}{!customers.value&&<><UiSelect aria-label="Payment" value={payment.value} items={[{value:'',label:tr('All payments','كل المدفوعات')},{value:'cod',label:tr('Cash on delivery','الدفع عند الاستلام')},{value:'paid',label:tr('Card paid','دفع بالبطاقة')},{value:'pending',label:tr('Card pending','بانتظار الدفع')},{value:'refund',label:tr('Refund recorded','استرداد مسجل')}]} onValueChange={v=>payment.value=v}/><UiSelect aria-label="Tracking" value={tracking.value} items={[{value:'',label:tr('All tracking','كل الشحنات')},{value:'yes',label:tr('Has tracking','لديه تتبع')},{value:'no',label:tr('No tracking','بدون تتبع')}]} onValueChange={v=>tracking.value=v}/></>}<label>{customers.value?'Last order from':'Ordered from'}<input type="date" max={to.value||undefined} value={from.value} onChange={e=>from.value=e.target.value}/></label><label>Through<input type="date" min={from.value||undefined} value={to.value} onChange={e=>to.value=e.target.value}/></label><button type="button" onClick={()=>{payment.value=tracking.value=from.value=to.value=segment.value=q.value=market.value=status.value='';search()}}>Clear</button><button aria-busy={loading.value} disabled={loading.value} className={classes("primary")}>{tr('Search', 'بحث')}</button></form>{loading.value ? <div className={classes("bones")}>{each(5, n => <i className={classes("sk-field")} />)}</div> : <React.Fragment>{!rows.value.length ? <p className={classes("empty")}>{tr('No matching records', 'لا توجد نتائج')}</p> : <React.Fragment>{customers.value ? <React.Fragment>{each(rows.value, c => <button className={classes("line")} onClick={($event: any) => {
               historyFor(c.email);
-            }}><span>{c.buyer.name} · {c.email}<p>{c.buyer.phone} · {new Date(c.last_order).toLocaleDateString()}</p></span><b>{c.n}{l('Orders')} →</b></button>)}</React.Fragment> : <React.Fragment>{each(rows.value, o => <button className={classes("line")} onClick={($event: any) => {
+            }}><span>{c.buyer.name} · {c.email}<p>{c.buyer.phone} · {new Date(c.last_order).toLocaleDateString()}</p></span><b>{c.n}{l('Orders')} <IconNext size={16} aria-hidden="true"/></b></button>)}</React.Fragment> : <React.Fragment>{each(rows.value, o => <button className={classes("line")} onClick={($event: any) => {
               focus(o);
             }}><span>#{o.id.slice(0, 8)} · {o.details.buyer.name}<p>{new Date(o.created_at).toLocaleString()}</p></span><span className={classes("chip")}>{l(o.status)}</span><b>{money(o.details.total, o.details.market)}</b></button>)}</React.Fragment>}<div className={classes("bar")}><p>{offset.value + 1}–{offset.value + rows.value.length} / {total.value}</p><div className={classes("row")}><button disabled={!offset.value} onClick={($event: any) => {
                 search(offset.value - 50, false);
