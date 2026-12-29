@@ -18,7 +18,7 @@ const tips={
  invoice:'Connect a country-specific invoicing gateway. Set legal seller details and a trusted HTTPS endpoint that accepts the store invoice format. Verify the issued receipt with your provider.',
  backups:'Automatic encrypted backups retain 14 days of business data. Access keys, live sessions and image binaries are excluded.'
 }
-export function Connections({api,market,rev,demo,refresh,onRevision,onFeatures,go}){
+export function Connections({api,market,rev,demo,refresh,onRevision,onFeatures,go,apps}){
  const [selected,select]=useState('')
  const [status,set]=useState(null),[msg,say]=useState(''),[busy,wait]=useState(false),[cursor,page]=useState({}),[form,fields]=useState({}),[review,view]=useState('')
  const load=async()=>{const s=await api('integrations/status');set(s);onFeatures({analytics:s.connections.analytics.enabled,visitors:s.connections.visitors.enabled})}
@@ -43,6 +43,7 @@ export function Connections({api,market,rev,demo,refresh,onRevision,onFeatures,g
  return <fieldset className="stack" disabled={busy}>
  {selected==='backups'&&<p>Scheduled worker · {status?.last?.at||'Waiting for first run'} {status?.last?.errors?.join(', ')}</p>}
  {busy&&<progress/>}{msg&&<p role="status" className="notice">{msg}</p>}
+ {!selected&&<details className="box"><summary>Hosted apps · Install and manage</summary>{apps}</details>}
  {status?<Market {...{status,run,selected,select:id=>{select(id);say("");fields({})},go}}/>:!msg&&<progress/>}
  {status&&Object.entries(tips).filter(([k])=>selected===k&&(k==="backups"||status.connections[k]?.enabled)).map(([k,text])=><section className="box toolkit" key={k}>
  <div className="bar"><h2>{k.toUpperCase()}</h2><span className="chip">{status.missing[k].length?'Setup required':'Configured'}</span></div>

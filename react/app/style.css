@@ -185,3 +185,11 @@ main .productsTable tr:hover td{background:#f7faf7}
 main .orderFilters>select,main .toolrow>select{width:1px!important;height:1px!important;left:0;top:0}
 main .orderFilters>.uiSelect{width:100%}
 @media(min-width:701px){main .orderFilters{grid-template-columns:repeat(4,minmax(0,1fr))}main .orderFilters:not(:has([aria-label="Payment"]))>.uiSelect{grid-column:span 2}}
+.ops .box{overflow-wrap:anywhere}
+.ops form,.ops fieldset{display:grid;gap:12px}
+.ops .line,.ops .bar{flex-wrap:wrap;gap:10px}
+.ops .toolrow label{margin:0}
+.ops .toolrow input{width:100%}
+.ops .sectionTabs{justify-content:flex-start}
+.ops .chip{white-space:normal}
+@media print{body:has(.ops) :is(header,aside,.sectionTabs,.noPrint,main>.bar){display:none!important}body:has(.ops) main{margin:0;padding:0}}

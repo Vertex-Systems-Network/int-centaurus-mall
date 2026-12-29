@@ -16,6 +16,7 @@ async function perform({env,sql,o,input,request}){
  const r=await ship('transactions/'+encodeURIComponent(d.shippo.id)+'/')
  return {message:r.tracking_status||r.status,url:r.tracking_url_provider,label:r.label_url}
  }
+ if(d.service?.state==='Approved'&&d.service.target==='Cancelled')throw Error('Approved cancellation. Review order before shipping.')
  if(o.status!=='Confirmed'||d.shippo||d.lines.some(l=>l.shipped))throw Error('Use a confirmed, unshipped order')
  if(type==='rates'){
  const {length,width,height,weight,postal,state}=input

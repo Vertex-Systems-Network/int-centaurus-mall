@@ -39,14 +39,14 @@ export const Locations=observer(function Locations({rows,market,save,dirty,ar}){
  const [tracking,track]=useState('')
  const [from,origin]=useState(''),[to,dest]=useState(''),[units,amount]=useState(1)
  const [sku,pick]=useState(''),[q,set]=useState(''),[bins,edit]=useState(null)
- const options=rows.filter(p=>p.prices[market]&&[p.sku,p.title].join(' ').toLowerCase().includes(q.toLowerCase()))
+ const options=rows.filter(p=>p.prices[market]&&[p.sku,p.title,p.barcode].join(' ').toLowerCase().includes(q.toLowerCase()))
  const row=rows.find(p=>p.sku===sku),a=row?.prices[market]
  React.useEffect(()=>{edit(null)},[a])
  const list=bins??a?.locations??[]
  const free=(a?.stock||0)-allocated({locations:list})
  function change(i,v){edit(list.map((x,j)=>i===j?{...x,...v}:x))}
  return <details className="box toolkit"><summary>{ar?'المواقع وحركة المخزون':'Locations & stock history'} · {market}</summary>
- <input type="search" placeholder="Find product or SKU" value={q} onChange={e=>set(e.target.value)}/>
+ <input type="search" placeholder="Product, barcode or SKU" onKeyDown={e=>{if(e.key==='Enter'){e.preventDefault();const found=options.filter(r=>r.sku===q.trim()||r.barcode===q.trim());if(found.length!==1)return alert('Scan a unique barcode or SKU');pick(found[0].sku);edit(null);origin('');dest('')}}} value={q} onChange={e=>set(e.target.value)}/>
  <UiSelect items={[{label:'Select SKU',value:''},...options.map(p=>({value:p.sku,label:p.sku+' · '+p.title}))]} value={sku} onValueChange={v=>{pick(v);edit(null);origin('');dest('')}}/>
  {a&&<><p>{a.stock} total · {free} unassigned. Sales use unassigned units first, then locations in order. Returns go to unassigned stock.</p>
  {list.map((x,i)=><div className="toolrow" key={i}><label>Location<input maxLength={60} value={x.name} onChange={e=>change(i,{name:e.target.value})}/></label><label>Units<input type="number" min={0} value={x.qty} onChange={e=>change(i,{qty:Number(e.target.value)})}/></label><button aria-label="Remove location" onClick={()=>edit(list.filter((_,j)=>j!==i))}><IconX size={16} aria-hidden="true"/></button></div>)}

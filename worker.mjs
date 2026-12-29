@@ -1,3 +1,4 @@
+import {desk} from './desk.mjs'
 import {rateTable} from './exchange.mjs'
 import {identity,manage,log} from './sessions.mjs'
 import {neon} from '@neondatabase/serverless'
@@ -9,6 +10,19 @@ export async function handle(req,env,sql){
  if(!user)return reply({},401)
  const path=new URL(req.url).pathname
  if(path==='/api/drive'||path==='/api/team')return manage(req,env,sql,user)
+ if(path==='/api/launcher'){
+ if(user.role!=='Owner'||req.method!=='GET')return reply({},403)
+ const u=new URL(req.url)
+ const [r]=await sql`SELECT config#>'{ops,apps}' AS apps FROM icm_catalog WHERE id=1`
+ const app=r?.apps?.find(x=>x.enabled&&x.name===u.searchParams.get('name')&&x.market===u.searchParams.get('market'))
+ if(!app)return reply({},404)
+ const url=new URL(app.url)
+ if(url.protocol!=='https:'||url.origin===u.origin)return reply({},403)
+ return new Response('<!doctype html><iframe title="Hosted application" referrerpolicy="no-referrer" sandbox="allow-scripts" src="'+url.href.replaceAll('&','&amp;').replaceAll('"','&quot;')+'" style="position:fixed;inset:0;width:100%;height:100%;border:0"></iframe>',{headers:{'Content-Type':'text/html;charset=UTF-8','Referrer-Policy':'no-referrer','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; frame-ancestors 'self'; sandbox allow-scripts; style-src 'unsafe-inline'; frame-src "+url.origin}})
+ }
+ if(path==='/api/desk'&&user.role==='Owner')return desk(req,sql,user)
+ if(path==='/api/deskQuote'&&user.role==='Owner'&&req.method==='POST')return orders(req,sql,'deskQuote')
+ if(['/api/desk','/api/deskQuote'].includes(path))return reply({},403)
  if(path==='/api/manual'&&user.role==='Owner'&&req.method==='POST'){
  const res=await orders(req,sql,'manual')
  if(res.ok)await log(sql,user,'Created manual order')

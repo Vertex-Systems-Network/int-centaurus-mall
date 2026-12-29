@@ -1,3 +1,4 @@
+import {receipt} from './desk.mjs'
 import {requirements} from './addons/providers.mjs'
 export {requirements}
 import {record,visits} from './addons/visitors.mjs'
@@ -149,7 +150,7 @@ async function reminder(req,env){
  const input=await req.json()
  if(input.consent===true&&typeof input.email==='string'&&input.email.length<255&&Object.hasOwn(markets,input.market)){
  const hash=await emailKey(env,input.email)
- if(await unseal(env,'member/'+hash)&&!await env.ICM_VAULT.get('remind/'+hash)){await env.ICM_VAULT.put('frequent','mail',{expirationTtl:86400});await seal(env,'remind/'+hash,{market:input.market,at:Date.now()},86400)}
+ if(await unseal(env,'member/'+hash)&&!await env.ICM_VAULT.get('remind/'+hash)){await env.ICM_VAULT.put('frequent','mail',{expirationTtl:86400});await seal(env,'remind/'+hash,{market:input.market,at:Date.now(),lines:Array.isArray(input.lines)?input.lines.slice(0,60).filter(x=>Array.isArray(x)&&typeof x[0]==='string'&&x[0].length<=64&&Number.isInteger(x[1])&&x[1]>0&&x[1]<=99).map(([sku,n])=>[sku,n]):[]},86400)}
  }
  return json({ok:true})
 }
@@ -179,7 +180,11 @@ async function mailJobs(sql,env){
  const recipient=await unseal(env,'member/'+hash)
  if(recipient){
  const [order]=await sql`SELECT id FROM icm_orders WHERE lower(details#>>'{buyer,email}')=${recipient.email} AND created_at>=${new Date(task.at-60000).toISOString()}::timestamptz LIMIT 1`
- if(!order)await send(env,hash,'Your saved bag','Resume in the same browser · '+origin(env)+'/?market='+task.market,'bag-'+hash+'-'+task.at)
+ if(!order){
+ const id=crypto.randomUUID()
+ if(task.lines?.length)await seal(env,'resume/'+id,{market:task.market,lines:task.lines},604800)
+ await send(env,hash,'Your saved bag','Resume shopping within seven days · '+origin(env)+'/?market='+task.market+(task.lines?.length?'#resume='+id:''),'bag-'+hash+'-'+task.at)
+ }
  }
  await kv.delete(name)
  }
@@ -244,11 +249,18 @@ export async function integration(req,env,sql){
  if(req.method==='POST'){await kv.put('optout/'+key,'1');await kv.delete('member/'+key);return new Response('Unsubscribed')}
  return new Response('<form method="post"><button>Confirm unsubscribe</button></form>',{headers:{'Content-Type':'text/html','Referrer-Policy':'no-referrer'}})
  }
+ if(route==='resume'&&req.method==='POST'){
+ if(req.headers.get('origin')!==url.origin||!kv)return json({},403)
+ const {id}=await req.json()
+ if(!/^[a-f0-9-]{36}$/.test(id))return json({},400)
+ const saved=await unseal(env,'resume/'+id)
+ return saved?json(saved):json({},404)
+ }
  if(route==='paid'&&req.method==='POST'){
  const {id,session}=await req.json()
  const [o]=await sql`SELECT details FROM icm_orders WHERE id::text=${String(id)}`
  if(!o||!equal(o.details.payment?.session,session)||o.details.payment.state!=='paid')return json({confirmed:false})
- return json({confirmed:true,lines:o.details.lines.map(l=>[l.sku,l.n]),total:o.details.total})
+ return json({confirmed:true,receipt:await receipt(env,id),lines:o.details.lines.map(l=>[l.sku,l.n]),total:o.details.total})
  }
  if(['pay','webhook','remind'].includes(route))env=await serviceEnv(sql,env)
  if(route==='webhook'&&req.method==='POST')return paymentEvent(req,sql,env)

@@ -1,3 +1,5 @@
+import {receipt,service} from '../desk.mjs'
+import receiptPage from './receipt.html'
 import {serviceEnv} from '../addons/registry.mjs'
 import cutout from './cutout.html'
 import {integration,flags} from '../integrations.mjs'
@@ -35,12 +37,17 @@ export default {async fetch(request,env){
  }
  try{
  const sql=neon(env.DATABASE_URL)
+ if(pathname==='/receipt')return new Response(receiptPage,{headers})
+ if(pathname==='/api/service')return service(request,env,sql)
  if(pathname.startsWith('/api/integrations/'))return await integration(request,env,sql)
  if(pathname==='/api/session')return await session(request,env,sql)
- if(['/api/manual','/api/catalog','/api/orders','/api/team','/api/drive'].includes(pathname))return await handle(request,env,sql)
+ if(['/api/launcher','/api/desk','/api/deskQuote','/api/manual','/api/catalog','/api/orders','/api/team','/api/drive'].includes(pathname))return await handle(request,env,sql)
  if(['/api/quote','/api/checkout'].includes(pathname)){
  if(request.headers.get('origin')!==url.origin||!request.headers.get('content-type')?.startsWith('application/json'))return Response.json({},{status:403})
- return await orders(request,sql,pathname.slice(5))
+ const response=await orders(request,sql,pathname.slice(5))
+ if(pathname!=='/api/checkout'||!response.ok)return response
+ const d=await response.json()
+ return Response.json({...d,receipt:await receipt(env,d.id)},{headers:{'Cache-Control':'no-store'}})
  }
  const isFeed=/^\/feeds\/(meta|google|tiktok)\.csv$/.test(pathname)
  if(pathname==='/robots.txt')return new Response('User-agent: *\nDisallow: /admin\nDisallow: /api/\nSitemap: '+url.origin+'/sitemap.xml')
