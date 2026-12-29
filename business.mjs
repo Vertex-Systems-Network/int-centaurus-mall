@@ -34,7 +34,7 @@ export function reward(lines,buy,free){
 export async function eligible(sql,state,market,id=''){
  const cfg=state.config
  if(!cfg?.deals?.some(d=>(d.limit||d.credit)&&d.market===market))return cfg
- const used=await sql`SELECT details->>'code' AS code,count(*)::int AS n,sum((details->>'discount')::numeric) AS spend FROM icm_orders WHERE details->>'market'=${market} AND id::text<>${id} AND status<>'Cancelled' GROUP BY 1`
+ const used=await sql`SELECT part->>'code' AS code,count(*)::int AS n,sum((part->>'amount')::numeric) AS spend FROM icm_orders CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(details->'applied')='array' THEN details->'applied' ELSE jsonb_build_array(jsonb_build_object('code',details->>'code','amount',details->>'discount')) END) part WHERE details->>'market'=${market} AND id::text<>${id} AND status<>'Cancelled' GROUP BY 1`
  return {...cfg,deals:cfg.deals.filter(d=>!d.limit||d.market!==market||(used.find(u=>u.code===d.code)?.n||0)<d.limit).map(d=>!d.credit||d.market!==market?d:{...d,value:Number((d.value-Number(used.find(u=>u.code===d.code)?.spend||0)).toFixed(digits(market)))}).filter(d=>!d.credit||d.value>0)}
 }
 export function costed(q,items,cfg){

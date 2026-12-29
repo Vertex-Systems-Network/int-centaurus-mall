@@ -1,3 +1,4 @@
+import {risk,terminal,settle} from './terminal.mjs'
 import {receipt} from './desk.mjs'
 import {requirements} from './addons/providers.mjs'
 export {requirements}
@@ -51,6 +52,12 @@ async function pay(req,sql,env){
  await update(sql,o,{payment:{state:'pending',session:session.id}})
  return json({url:session.url})
 }
+async function recordPaid(sql,env,o,s){
+ const extra=await risk(stripe,env,s.payment_intent)
+ const flags=[...o.details.flags||[]]
+ if(['highest','elevated'].includes(extra.radar?.level))flags.push('Stripe Radar · '+extra.radar.level)
+ await update(sql,o,{...extra,flags,...(flags.length>(o.details.flags||[]).length?{reviewed:null}:{}),payment:{state:'paid',session:s.id,intent:s.payment_intent}})
+}
 async function paymentEvent(req,sql,env){
  const raw=await req.text()
  if(!ready(env,'payments')||!await webhook(raw,req.headers.get('stripe-signature')||'',env.STRIPE_WEBHOOK_SECRET))return json({},400)
@@ -60,7 +67,7 @@ async function paymentEvent(req,sql,env){
  if(!o||o.details.payment?.session!==s.id||o.status!=='Pending'||o.details.payment.state!=='pending')return json({ignored:true})
  if(event.type==='checkout.session.expired')return cancelExpired(sql,o)
  if(s.payment_status!=='paid'||minor(o.details)!==s.amount_total||markets[o.details.market].toLowerCase()!==s.currency)return json({},400)
- await update(sql,o,{payment:{state:'paid',session:s.id,intent:s.payment_intent}})
+ await recordPaid(sql,env,o,s)
  return json({ok:true})
 }
 async function cancelExpired(sql,o){
@@ -209,13 +216,15 @@ export async function jobs(sql,env){
  })
  if(ready(env,'mail'))await run('mail',()=>mailJobs(sql,env))
  if(ready(env,'payments'))await run('payments',async()=>{
- const pending=await sql`SELECT * FROM icm_orders WHERE status='Pending' AND details#>>'{payment,state}'='pending' AND created_at<now()-interval '45 minutes' LIMIT 5`
+ const pending=await sql`SELECT * FROM icm_orders WHERE status='Pending' AND details#>>'{payment,state}'='pending' AND created_at<now()-interval '45 minutes' AND details#>>'{payment,terminal}' IS NULL LIMIT 5`
+ const readers=await sql`SELECT * FROM icm_orders WHERE status='Pending' AND details#>>'{payment,terminal}'='true' ORDER BY created_at DESC LIMIT 10`
+ for(const sale of readers)await run('terminal',()=>settle(sql,env,stripe,sale))
  for(const o of pending){
  const sid=o.details.payment.session
  if(!sid){await cancelExpired(sql,o);continue}
  const s=await stripe(env,'checkout/sessions/'+encodeURIComponent(sid))
  if(s.status==='expired')await cancelExpired(sql,o)
- else if(s.payment_status==='paid'&&s.amount_total===minor(o.details)&&s.currency===markets[o.details.market].toLowerCase())await update(sql,o,{payment:{state:'paid',session:s.id,intent:s.payment_intent}})
+ else if(s.payment_status==='paid'&&s.amount_total===minor(o.details)&&s.currency===markets[o.details.market].toLowerCase())await recordPaid(sql,env,o,s)
  }
  })
  const addon=activeShipping(env)
@@ -276,6 +285,11 @@ export async function integration(req,env,sql){
  const user=await identity(req,env,sql)
  if(user?.role!=='Owner')return json({},403)
  env=await serviceEnv(sql,env)
+ if(route==='reader'&&req.method==='GET'){
+ if(!ready(env,'payments'))return json({enabled:false})
+ const pending=await sql`SELECT id,details->>'market' AS market,details->>'total' AS total FROM icm_orders WHERE status='Pending' AND details#>>'{payment,terminal}'='true' ORDER BY created_at ASC LIMIT 100`
+ return json({enabled:true,pending})
+ }
  if(route==='visits'&&req.method==='GET')return visits(env)
  if(route==='shipping'&&req.method==='GET')return json({payments:ready(env,'payments'),invoice:ready(env,'invoice'),shipping:activeShipping(env)?.id||'manual'})
  if(req.method==='GET')return json({...publicState(env,requirements),missing:Object.fromEntries(Object.entries(requirements).map(([name,keys])=>[name,name==="backups"||env.links[name]?.enabled?keys.filter(k=>!env[k]):[]])),archives:kv?(await kv.list({prefix:'backup/'})).keys.map(x=>x.name).reverse():[],last:kv?await kv.get('last-run','json'):null,campaigns:kv?(await kv.list({prefix:'campaign/'})).keys.map(x=>x.name):[]})
@@ -284,7 +298,8 @@ export async function integration(req,env,sql){
  try{
  let result
  if(['member','schedule','cancelCampaign'].includes(action)&&!ready(env,'mail'))return json({},403)
- if(action==='configure')result=await configure({env,sql,input,requirements,request})
+ if(action==='reader'&&ready(env,'payments'))result=await terminal(sql,env,stripe,input)
+ else if(action==='configure')result=await configure({env,sql,input,requirements,request})
  else if(action==='initialize'){
  if(!await kv.get('job-token'))await kv.put('job-token',crypto.randomUUID()+crypto.randomUUID())
  result=await jobs(sql,env)

@@ -30,10 +30,31 @@ export async function desk(req,sql,user){
  const m=new URL(req.url).searchParams.get('market')
  if(!Object.hasOwn(markets,m))return reply({},400)
  const [cfg]=await sql`SELECT config#>>'{_connections,analytics,enabled}'='true' AS reports FROM icm_catalog WHERE id=1`
- const rows=await sql`SELECT id,status,created_at,details FROM icm_orders WHERE details->>'market'=${m} ORDER BY created_at DESC LIMIT 1001`
- const queue=await sql`SELECT id,status,created_at,details FROM icm_orders WHERE details->>'market'=${m} AND (details#>>'{service,state}'='Requested' OR details#>>'{service,state}'='Approved' OR (jsonb_array_length(coalesce(details->'flags','[]'))>0 AND NOT(details ? 'reviewed')) OR details->'work' @> '[{"done":false}]'::jsonb) ORDER BY created_at LIMIT 250`
- const simplify=({id,status,created_at,details:d})=>({id,status,created_at,total:d.total,buyer:d.buyer,company:d.company,source:d.pos?'POS':d.manual?'Manual':d.payment?'Card':'COD',campaign:d.campaign,flags:d.flags||[],work:d.work||[],service:d.service,reviewed:d.reviewed})
- return reply({reports:!!cfg?.reports,queue:queue.map(simplify),rows:rows.slice(0,1000).map(simplify),more:rows.length>1000})
+ const params=new URL(req.url).searchParams
+ if(params.has('analysis')){
+ const type=params.get('analysis')
+ if(!['segments','reports'].includes(type)||type==='reports'&&!cfg.reports)return reply({},403)
+ const [c]=await sql`SELECT config->'ops' AS ops FROM icm_catalog WHERE id=1`
+ const rule=c.ops?.[type]?.find(r=>r.enabled&&r.market===m&&r.name===params.get('name'))
+ if(!rule)return reply({},404)
+ const group=type==='segments'?'email':rule.group,offset=Number(params.get('offset')||0)
+ if(!Number.isSafeInteger(offset)||offset<0)return reply({},400)
+ const rows=await sql`WITH source AS (
+ SELECT CASE ${group}::text WHEN 'date' THEN to_char(created_at AT TIME ZONE 'UTC','YYYY-MM-DD')
+ WHEN 'email' THEN lower(details#>>'{buyer,email}') WHEN 'city' THEN details#>>'{buyer,city}'
+ WHEN 'company' THEN details->>'company' WHEN 'campaign' THEN details->>'campaign'
+ WHEN 'source' THEN CASE WHEN details ? 'pos' THEN 'POS' WHEN details ? 'company' THEN 'Wholesale' WHEN (details->>'manual')::boolean THEN 'Manual' WHEN details ? 'payment' THEN 'Card' ELSE 'COD' END
+ ELSE status END AS bucket,(details->>'total')::numeric AS amount
+ FROM icm_orders WHERE details->>'market'=${m} AND status NOT IN ('Cancelled','Returned')
+ AND (${group}::text<>'email' OR NOT(details ? 'pos'))
+ AND (${rule.days}::numeric=0 OR created_at>=now()-least(${rule.days}::numeric,100000)*interval '1 day'))
+ SELECT coalesce(nullif(bucket,''),'Unassigned') AS label,count(*)::int AS count,sum(amount)::text AS value,count(*) OVER()::int AS matches FROM source GROUP BY 1
+ HAVING count(*)>=${rule.orders} AND sum(amount)>=${rule.min} ORDER BY sum(amount) DESC,1 LIMIT 500 OFFSET ${offset}`
+ return reply({rows})
+ }
+ const queue=await sql`SELECT id,status,created_at,details FROM icm_orders WHERE details->>'market'=${m} AND (details#>>'{service,state}'='Requested' OR details#>>'{service,state}'='Approved' OR (jsonb_array_length(coalesce(details->'flags','[]'))>0 AND details->>'reviewed' IS NULL) OR details->'work' @> '[{"done":false}]'::jsonb) ORDER BY created_at LIMIT 250`
+ const simplify=({id,status,created_at,details:d})=>({id,status,created_at,total:d.total,buyer:d.buyer,company:d.company,source:d.pos?'POS':d.manual?'Manual':d.payment?'Card':'COD',campaign:d.campaign,radar:d.radar,flags:d.flags||[],work:d.work||[],service:d.service,reviewed:d.reviewed})
+ return reply({reports:!!cfg?.reports,queue:queue.map(simplify),rows:[],more:false})
  }
  if(req.method!=='POST')return reply({},405)
  const {id,mode,index,at}=await req.json()

@@ -1,3 +1,5 @@
+import {external} from '../access.mjs'
+import wholesale from './wholesale.html'
 import {receipt,service} from '../desk.mjs'
 import receiptPage from './receipt.html'
 import {serviceEnv} from '../addons/registry.mjs'
@@ -37,11 +39,13 @@ export default {async fetch(request,env){
  }
  try{
  const sql=neon(env.DATABASE_URL)
+ if(pathname==='/wholesale')return new Response(wholesale,{headers})
+ if(pathname==='/api/wholesale'||pathname==='/api/partner')return await external(request,sql,env,pathname==='/api/partner'?'apps':'accounts')
  if(pathname==='/receipt')return new Response(receiptPage,{headers})
  if(pathname==='/api/service')return service(request,env,sql)
  if(pathname.startsWith('/api/integrations/'))return await integration(request,env,sql)
  if(pathname==='/api/session')return await session(request,env,sql)
- if(['/api/launcher','/api/desk','/api/deskQuote','/api/manual','/api/catalog','/api/orders','/api/team','/api/drive'].includes(pathname))return await handle(request,env,sql)
+ if(['/api/grant','/api/launcher','/api/desk','/api/deskQuote','/api/manual','/api/catalog','/api/orders','/api/team','/api/drive'].includes(pathname))return await handle(request,env,sql)
  if(['/api/quote','/api/checkout'].includes(pathname)){
  if(request.headers.get('origin')!==url.origin||!request.headers.get('content-type')?.startsWith('application/json'))return Response.json({},{status:403})
  const response=await orders(request,sql,pathname.slice(5))

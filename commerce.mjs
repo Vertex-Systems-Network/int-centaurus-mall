@@ -94,6 +94,32 @@ export function quote(input,items,config,desk=false){
  discount=round(subtotal*a.percent/100)
  return taxes({market:m,lines,subtotal,shipping,code:'',discount,company:a.name,total:round(subtotal+shipping-discount)},config)
  }
+ if(manual&&code.includes(',')){
+ const codes=code.split(',').map(x=>x.trim())
+ if(!config.ops?.stack||new Set(codes).size!==codes.length||codes.length>10||codes.some(x=>!x))throw Error('Use distinct codes and enable combinations first.')
+ const applied=[],remaining=lines.map(l=>round(l.price*l.n))
+ for(const key of codes){
+ const d=config.deals.find(x=>x.code===key&&x.market===m&&x.enabled&&!x.automatic)
+ if(!d||d.credit||d.min>subtotal||d.start&&d.start>today||d.expiry&&d.expiry<today)throw Error('Unavailable or incompatible code')
+ const indices=lines.map((l,i)=>i).filter(i=>!d.skus?.length||d.skus.includes(lines[i].sku))
+ const selected=indices.map(i=>lines[i])
+ const units=selected.reduce((s,l)=>s+l.n,0)
+ if(units<(d.minQty||1)||d.type==='BuyGet'&&units<d.buy+d.free)throw Error('Check minimum units')
+ const basis=round(indices.reduce((s,i)=>s+remaining[i],0))
+ let amount=0
+ if(d.type==='Shipping'){
+ if(shippingDeal)throw Error('One delivery discount per order')
+ shippingDeal=key;shippingOff=amount=shipping
+ }else{
+ amount=Math.min(basis,round(d.type==='BuyGet'?reward(selected,d.buy,d.free):d.type==='Percent'?basis*d.value/100:d.value))
+ let rest=amount
+ for(const i of indices){const take=Math.min(rest,remaining[i]);remaining[i]=round(remaining[i]-take);rest=round(rest-take)}
+ }
+ if(amount<=0)throw Error('No remaining eligible balance for '+key)
+ discount=round(discount+amount);applied.push({code:key,amount})
+ }
+ return taxes({market:m,lines,subtotal,shipping,code:codes.join(','),applied,discount,bundle:'',shippingDeal,shippingOff,total:round(subtotal+shipping-discount)},config)
+ }
  for(const d of config.deals){
  if(!d.enabled||d.market!==m)continue
  const extra=combine&&d.type==='Shipping'&&d.automatic&&!d.limit
@@ -114,7 +140,7 @@ export function quote(input,items,config,desk=false){
  const primary=config.deals.find(d=>d.market===m&&d.code===code)
  if(primary?.credit||primary?.type==='Shipping'){shippingOff=0;shippingDeal=''}
  discount=round(discount+shippingOff)
- return taxes({market:m,lines,subtotal,shipping,code,discount,bundle,shippingDeal,shippingOff,total:round(subtotal+shipping-discount)},config)
+ return taxes({market:m,lines,subtotal,shipping,code,discount,bundle,shippingDeal,shippingOff,applied:null,total:round(subtotal+shipping-discount)},config)
 }
 export async function orders(request,sql,action){
  const result=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}})
@@ -149,7 +175,7 @@ export async function orders(request,sql,action){
  if(view==='summary'){
  const totals=await sql`SELECT details->>'market' AS market,status,count(*)::int AS n,sum((details->>'total')::numeric)::text AS amount FROM icm_orders GROUP BY 1,2 ORDER BY 1,2`
  const recent=await sql`SELECT id,created_at,status,details FROM icm_orders ORDER BY created_at DESC,id LIMIT 5`
- const coupons=await sql`SELECT details->>'market' AS market,details->>'code' AS code,count(*)::int AS uses,sum((details->>'discount')::numeric)::text AS discount,sum((details->>'total')::numeric)::text AS value FROM icm_orders WHERE status NOT IN ('Cancelled','Returned') AND coalesce(details->>'code','')<>'' GROUP BY 1,2 ORDER BY 3 DESC,1,2`
+ const coupons=await sql`SELECT details->>'market' AS market,part->>'code' AS code,count(*)::int AS uses,sum((part->>'amount')::numeric)::text AS discount,sum((details->>'total')::numeric)::text AS value FROM icm_orders CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN jsonb_typeof(details->'applied')='array' THEN details->'applied' ELSE jsonb_build_array(jsonb_build_object('code',details->>'code','amount',details->>'discount')) END) part WHERE status NOT IN ('Cancelled','Returned') AND coalesce(part->>'code','')<>'' GROUP BY 1,2 ORDER BY 3 DESC,1,2`
  const campaigns=!features?.analytics?[]:await sql`SELECT details->>'campaign' AS slug,details->>'market' AS market,count(*)::int AS n,sum((details->>'total')::numeric)::text AS amount FROM icm_orders WHERE status NOT IN ('Cancelled','Returned') AND details->>'campaign'<>'' GROUP BY 1,2`
  return result({totals,recent,coupons,campaigns,features})
  }
@@ -180,6 +206,7 @@ export async function orders(request,sql,action){
  if(!old)return stale()
  const details=old.details
  if(action==='expire'&&details.payment?.state!=='pending')return stale()
+ if(details.payment?.terminal&&details.payment.state==='pending'&&action!=='expire')return stale()
  if(details.payment&&action!=='expire'&&(details.payment.state!=='paid'||['refund','reprice','amend'].includes(input.action)))return result({error:'Review online payment in Integrations.'},409)
  if((details.labelPending||details.filing||details.shippo)&&['reprice','amend','address'].includes(input.action))return result({error:'Review shipping label or submitted invoice first'},409)
  if(details.service?.state==='Approved'&&details.service.target==='Cancelled'&&(input.status==='Shipped'||input.action==='ship'))return result({error:'Resolve the approved cancellation first.'},409)
@@ -291,10 +318,12 @@ export async function orders(request,sql,action){
  UPDATE icm_orders SET status=${input.status},details=${JSON.stringify(nextStatus)}::jsonb,updated_at=now() WHERE id::text=${input.id} AND status=${old.status} AND details=${JSON.stringify(details)}::jsonb AND EXISTS(SELECT 1 FROM changed) RETURNING id`
  return updated.length?result({ok:true}):stale()
  }
- const manual=action==='manual',desk=manual||action==='deskQuote',pos=desk&&input.pos===true
+ const partner=['partner','partnerQuote'].includes(action)
+ if(partner&&(input.grantRev!==rev||!input.company))return stale()
+ const terminal=action==='terminal',manual=action==='manual',desk=terminal||manual||action==='deskQuote'||partner,pos=!partner&&desk&&input.pos===true
  let q
  try{q=quote({...input,pos},items,settings(await eligible(sql,state,input.market)),desk)}catch(e){return result({error:e.message},400)}
- if(action==='quote'||action==='deskQuote')return result(q)
+ if(action==='quote'||action==='deskQuote'||action==='partnerQuote')return result(q)
  if(input.total!==q.total)return stale()
  const buyer={}
  for(const k of ['name','email','phone','city','address']){
@@ -304,13 +333,13 @@ export async function orders(request,sql,action){
  }
  if(!/^\+?[0-9 -]{7,21}$/.test(buyer.phone)||!/^\S+@\S+\.\S+$/.test(buyer.email)||!/^([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i.test(input.id))return result({error:'Check contact details.'},400)
  const campaign=state.config?.campaigns?.find(c=>c.enabled&&c.slug===input.campaign&&c.market===q.market)?.slug||''
- if(pos&&(!Number.isFinite(input.cash)||input.cash<q.total||input.cash>1e9))return result({error:'Check cash tendered'},400)
- const info={...costed(q,items,state.config||{}),buyer,campaign,manual,...(action==='online'?{payment:{state:'pending'}}:{}),...(pos?{pos:{cash:input.cash,change:Number((input.cash-q.total).toFixed(digits(q.market)))}}:{})}
+ if(pos&&!terminal&&(!Number.isFinite(input.cash)||input.cash<q.total||input.cash>1e9))return result({error:'Check cash tendered'},400)
+ const info={...costed(q,items,state.config||{}),buyer,campaign,manual,...(action==='online'?{payment:{state:'pending'}}:{}),...(terminal?{pos:{reader:input.reader},payment:{terminal:true,state:'pending',intent:input.intent}}:pos?{pos:{cash:input.cash,change:Number((input.cash-q.total).toFixed(digits(q.market)))}}:{})}
  info.flags=pos?[]:await screenOrder(sql,buyer,q)
  info.work=signals(info,'Order created',state.config)
- if(pos)info.work=signals(info,'Delivered',state.config)
+ if(pos&&!terminal)info.work=signals(info,'Delivered',state.config)
  const nextCfg=manual?{...state.config,business:{...state.config.business,drafts:(state.config.business?.drafts||[]).filter(d=>d.id!==input.id)}}:null
- const written=await sql`WITH changed AS (UPDATE icm_catalog SET config=coalesce(${nextCfg?JSON.stringify(nextCfg):null}::jsonb,config),rev=rev+1,items=${JSON.stringify(items)}::jsonb,updated_at=now() WHERE id=1 AND rev=${rev} AND NOT EXISTS(SELECT 1 FROM icm_orders WHERE id=${input.id}::uuid) RETURNING id)
- INSERT INTO icm_orders(id,status,details) SELECT ${input.id}::uuid,${pos?'Delivered':'Pending'},${JSON.stringify(info)}::jsonb FROM changed RETURNING id`
+ const written=await sql`WITH changed AS (UPDATE icm_catalog SET config=CASE WHEN ${!!nextCfg} THEN jsonb_set(config,'{business}',${JSON.stringify(nextCfg?.business||{})}::jsonb) ELSE config END,rev=rev+1,items=${JSON.stringify(items)}::jsonb,updated_at=now() WHERE id=1 AND rev=${rev} AND NOT EXISTS(SELECT 1 FROM icm_orders WHERE id=${input.id}::uuid) RETURNING id)
+ INSERT INTO icm_orders(id,status,details) SELECT ${input.id}::uuid,${pos&&!terminal?'Delivered':'Pending'},${JSON.stringify(info)}::jsonb FROM changed RETURNING id`
  return written.length?result({id:written[0].id}):stale()
 }

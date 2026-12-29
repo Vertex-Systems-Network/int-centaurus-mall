@@ -19,19 +19,24 @@ export function policies(data={}){
  }
  if(key==='flows'){
  if(!['Order created','Cancelled','Delivered','Confirmed','Shipped','Returned'].includes(x.trigger)||!['Total','Units','Risk flags'].includes(x.condition)||!Number.isFinite(x.min)||x.min<0||!['Tag','Review','Task'].includes(x.action)||!ok(x.text,120))throw Error('Check trigger, condition and action')
- return {...base,trigger:x.trigger,condition:x.condition,min:x.min,action:x.action,text:x.text.trim()}
+ const conditions=x.conditions||[],steps=x.steps||[],otherwise=x.otherwise||[]
+ if(![conditions,steps,otherwise].every(a=>Array.isArray(a)&&a.length<=8)||conditions.some(c=>!['Total','Risk flags','Units','Discount'].includes(c.condition)||!Number.isFinite(c.min)||c.min<0)||[...steps,...otherwise].some(k=>!['Tag','Review','Task'].includes(k.action)||!ok(k.text,120)))throw Error('Check all workflow steps')
+ const clean=({action,text})=>({action,text})
+ return {...base,conditions:conditions.map(({condition,min})=>({condition,min})),steps:steps.map(clean),otherwise:otherwise.map(clean),any:x.any===true,trigger:x.trigger,condition:x.condition,min:x.min,action:x.action,text:x.text.trim()}
  }
  if(key==='apps'){
  const link=new URL(x.url)
  if(link.protocol!=='https:'||link.username||link.password||link.search||link.hash||!ok(x.url,500)||!Number.isSafeInteger(x.version)||x.version<1)throw Error('Use an HTTPS app URL without credentials, query or fragment and a positive version')
- return {...base,url:link.href,version:x.version}
+ const scopes=['inventory.read','sales.read','inventory.write'].filter(k=>x.scopes?.includes(k))
+ if(scopes.includes('inventory.write')&&!scopes.includes('inventory.read'))throw Error('Inventory updates need inventory read access')
+ return {...base,url:link.href,version:x.version,scopes}
  }
  if(![x.min,x.days,x.orders].every(n=>Number.isFinite(n)&&n>=0&&n<1e9)||!['date','status','city','source','campaign','company'].includes(x.group))throw Error('Check report filters')
  return {...base,min:x.min,days:x.days,orders:x.orders,group:x.group}
  })
  if(new Set(out[key].map(x=>x.market+'|'+x.name.toLowerCase())).size!==list.length)throw Error('Choose unique names per market')
  }
- out.combineShipping=data.combineShipping===true
+ out.combineShipping=data.combineShipping===true;out.stack=data.stack===true
  return out
 }
 export function bundleSaving(q,config){
@@ -50,8 +55,11 @@ export function bundleSaving(q,config){
 export function signals(details,trigger,config){
  const out=[...details.work||[]]
  for(const f of config.ops?.flows||[]){
- const metrics={Total:details.total,Units:details.lines.reduce((a,l)=>a+l.n,0),'Risk flags':details.flags?.length||0}
- if(f.enabled&&f.market===details.market&&f.trigger===trigger&&metrics[f.condition]>=f.min)out.push({action:f.action,text:f.text,trigger,at:new Date().toISOString(),done:false})
+ const metrics={Discount:details.discount||0,Total:details.total,Units:details.lines.reduce((a,l)=>a+l.n,0),'Risk flags':details.flags?.length||0}
+ if(!f.enabled||f.market!==details.market||f.trigger!==trigger)continue
+ const pass=[f,...f.conditions||[]][f.any?'some':'every'](c=>metrics[c.condition]>=c.min)
+ const steps=pass?[f,...f.steps||[]]:f.otherwise||[]
+ for(const step of steps)out.push({action:step.action,text:step.text,trigger,at:new Date().toISOString(),done:false})
  }
  return out
 }

@@ -69,5 +69,51 @@ assert.equal((await read(await submit(returnToken))).target,'Returned')
 await read(await desk('desk',{id:last.id,mode:'Approved'}))
 await read(await run('orders',{id:last.id,status:'Returned'}))
 assert.equal((await read(await service(request('service',{token:returnToken},false),env,sql))).state,'Completed')
+const {external}=await import('./access.mjs')
+const {terminal,risk}=await import('./terminal.mjs')
+const policy=settings({...cfg,ops:{...ops,stack:true,apps:[{...ops.apps[0],scopes:['inventory.read','inventory.write']}],segments:[{...base,name:'All',days:0,min:0,orders:1,group:'date'}],reports:[{...base,name:'All sales',days:0,min:0,orders:1,group:'status'}],flows:[{...ops.flows[0],conditions:[{condition:'Units',min:10}],otherwise:[{action:'Tag',text:'Small'}],steps:[{action:'Review',text:'Double check'}]}]},deals:[...cfg.deals,{...base,code:'EXTRA',type:'Percent',value:10,min:0,limit:1}]})
+await sql`UPDATE icm_catalog SET config=${JSON.stringify({...policy,_connections:{analytics:{enabled:true}}})}::jsonb`
+const combined=await read(await run('quote',{...baseOrder,code:'SAVE,EXTRA'}))
+assert.equal(combined.total,20.3)
+const comboId=crypto.randomUUID()
+await read(await run('checkout',{...baseOrder,code:'SAVE,EXTRA',total:20.3,id:comboId}))
+assert.equal((await run('quote',{...baseOrder,code:'SAVE,EXTRA'})).status,400)
+assert.equal((await sql`SELECT details FROM icm_orders WHERE id=${comboId}`)[0].details.work[0].text,'Small')
+const issue=async(kind,name,revoke=false)=>(await read(await desk('grant',{market,kind,name,revoke}))).value
+const api=(kind,key,data)=>external(new Request(origin+'/api/partner',{method:'POST',headers:{Authorization:'Bearer '+key,'content-type':'application/json'},body:JSON.stringify(data)}),sql,env,kind)
+const link=(await issue('accounts','Company')).split('#')[1]
+assert.equal((await read(await api('accounts',link,{action:'catalog'}))).name,'Company')
+assert.equal((await read(await api('accounts',link,{...baseOrder,action:'quote'}))).total,19)
+assert.ok((await read(await api('accounts',link,{...baseOrder,id:crypto.randomUUID(),action:'place',total:19}))).receipt)
+await issue('accounts','Company',true)
+assert.equal((await api('accounts',link,{action:'catalog'})).status,403)
+const app=await issue('apps','Widget')
+const stock=await read(await api('apps',app,{action:'inventory.read'}))
+assert.equal((await api('apps',app,{action:'sales.read'})).status,403)
+const change={action:'inventory.write',rev:stock.rev,stock:50,sku:'TEA'}
+await read(await api('apps',app,change))
+assert.equal((await api('apps',app,change)).status,409)
+await sql`INSERT INTO icm_orders (id,status,details) SELECT gen_random_uuid(),'Delivered',${JSON.stringify({market,total:2,buyer})}::jsonb FROM generate_series(1,1010)`
+const report=await read(await desk('desk?market=AE&analysis=reports&name=All%20sales'))
+assert.ok(report.rows.find(x=>x.label==='Delivered').count>=1010)
+const segment=await read(await desk('desk?market=AE&analysis=segments&name=All'))
+assert.ok(segment.rows[0].count>=1010)
+let pi,state='requires_payment_method'
+const stub=async(env,path,body)=>{
+ if(path.startsWith('terminal/'))return {status:'online'}
+ if(path==='payment_intents')return pi={id:'pi_test',metadata:{order:body['metadata[order]']},currency:body.currency,amount:Number(body.amount)}
+ if(path.endsWith('/cancel'))state='canceled'
+ return {...pi,status:state,amount_received:pi.amount,latest_charge:{outcome:{risk_level:'elevated',risk_score:70}}}
+}
+const counter={...baseOrder,id:crypto.randomUUID(),mode:'start',reader:'tmr_Test',total:16}
+await terminal(sql,env,stub,counter)
+state='succeeded'
+assert.equal((await terminal(sql,env,stub,{id:counter.id,mode:'check'})).status,'Delivered')
+assert.equal((await risk(stub,env,'pi_test')).radar.level,'elevated')
+state='requires_payment_method'
+counter.id=crypto.randomUUID()
+await terminal(sql,env,stub,counter)
+assert.equal((await terminal(sql,env,stub,{id:counter.id,mode:'cancel'})).status,'Cancelled')
+console.log('Portal, scoped grants, inventory revision, full history, stacking, workflow branch, simulated reader and Radar passed')
 await db.close()
 console.log('Operations, bundle + shipping, account pricing, receipt authorization, service queue, POS and hosted app checks passed')

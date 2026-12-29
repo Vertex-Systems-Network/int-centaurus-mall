@@ -60,7 +60,7 @@ export function Discounts({analytics,ar,initial,market,active,products,report,up
  function save(next){setRules(next);update(next.map(x=>x.d))}
  function add(){find("");save([{key:crypto.randomUUID(),d:{code:'',market,type:'Percent',min:0,minQty:1,value:10,start:'',expiry:'',skus:[],enabled:true}},...rules])}
  return <div className="stack">
- <section className="box"><div className="bar"><strong>{t('A manual code replaces automatic merchandise offers. Manage shipping combinations in Operations. Dates include the final day in UTC.','رمز واحد لكل طلب. التواريخ شاملة بالتوقيت العالمي.')}</strong><button className="primary" type="button" onClick={add}><IconPlus size={16} aria-hidden="true"/> {t('New discount','خصم جديد')}</button></div>
+ <section className="box"><div className="bar"><strong>{t('A manual code replaces automatic merchandise offers. Manage shipping and multi-code combinations in Operations → Bundles. Dates include the final day in UTC.','رمز واحد لكل طلب. التواريخ شاملة بالتوقيت العالمي.')}</strong><button className="primary" type="button" onClick={add}><IconPlus size={16} aria-hidden="true"/> {t('New discount','خصم جديد')}</button></div>
  {analytics&&<details><summary>{t('Discount performance','أداء الخصومات')} · {report.length}</summary><p>{t('All time, excluding cancellations and returns','باستثناء الإلغاءات والمرتجعات')}</p>
  <div className="scroll"><table><thead><tr>{[t('Code','الرمز'),t('Orders','الطلبات'),t('Discount','الخصم'),t('Order value','قيمة الطلبات')].map(s=><th key={s}>{s}</th>)}</tr></thead>
  <tbody>{report.map(c=><tr key={c.code+c.market}><td>{c.code}</td><td>{c.uses}</td><td>{money(c.discount,c.market)}</td><td>{money(c.value,c.market)}</td></tr>)}</tbody></table></div></details>}</section>
