@@ -1,3 +1,7 @@
+import {subscription,sw} from '../alerts.mjs'
+import {unseal} from '../vault.mjs'
+import {editorial} from '../editorial.mjs'
+import {publishing} from '../publishing.mjs'
 import {external} from '../access.mjs'
 import wholesale from './wholesale.html'
 import {receipt,service} from '../desk.mjs'
@@ -28,6 +32,16 @@ function feed(url,items){
 }
 export default {async fetch(request,env){
  const url=new URL(request.url),{pathname}=url
+ if(pathname==='/store-alerts.js')return new Response(sw,{headers:{'Content-Type':'application/javascript','Cache-Control':'no-cache'}})
+ if(pathname==='/api/drive-return'){
+ const target=new URL('/admin',url.origin)
+ target.hash=new URLSearchParams({driveCode:url.searchParams.get('code')||'denied',state:url.searchParams.get('state')||''}).toString()
+ return new Response('<!doctype html><meta name="referrer" content="no-referrer"><script>location.replace('+JSON.stringify(target.href)+')</script>',{headers})
+ }
+ if(pathname==='/store-icon'){
+ const icon=shop.match(/rel=icon href="data:image\/webp;base64,([^"]+)/)[1]
+ return new Response(Uint8Array.from(atob(icon),c=>c.charCodeAt(0)),{headers:{'Content-Type':'image/webp','Cache-Control':'public,max-age=86400'}})
+ }
  if(Object.hasOwn(demoAssets,pathname))return new Response(Uint8Array.from(atob(demoAssets[pathname]),x=>x.charCodeAt(0)),{headers:{'Content-Type':'image/webp','Cache-Control':'public,max-age=604800','X-Robots-Tag':'noindex'}})
  if(pathname.startsWith('/flags/')&&Object.hasOwn(assets,pathname))return new Response(assets[pathname],{headers:{'Content-Type':'image/svg+xml','Cache-Control':'public,max-age=604800','Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'"}})
  if(pathname==='/admin/cutout.html')return new Response(cutout,{headers:{'Content-Type':'text/html','Content-Security-Policy':"sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval' https://cdn.jsdelivr.net blob:; connect-src https://cdn.jsdelivr.net https://huggingface.co https://*.huggingface.co https://*.hf.co blob:; img-src blob: data:; worker-src blob:; frame-ancestors 'self'"}})
@@ -39,6 +53,7 @@ export default {async fetch(request,env){
  }
  try{
  const sql=neon(env.DATABASE_URL)
+ if(pathname.startsWith('/api/alerts/'))return subscription(request,env,sql)
  if(pathname==='/wholesale')return new Response(wholesale,{headers})
  if(pathname==='/api/wholesale'||pathname==='/api/partner')return await external(request,sql,env,pathname==='/api/partner'?'apps':'accounts')
  if(pathname==='/receipt')return new Response(receiptPage,{headers})
@@ -55,21 +70,33 @@ export default {async fetch(request,env){
  }
  const isFeed=/^\/feeds\/(meta|google|tiktok)\.csv$/.test(pathname)
  if(pathname==='/robots.txt')return new Response('User-agent: *\nDisallow: /admin\nDisallow: /api/\nSitemap: '+url.origin+'/sitemap.xml')
- if(pathname==='/sitemap.xml'||pathname==='/'||pathname.startsWith('/products/')||pathname.startsWith('/pages/')||isFeed){
+ if(/^\/[a-z0-9-]+(?:\/[^/]+)?\/?$/.test(pathname)||pathname==='/sitemap.xml'||pathname==='/'||pathname.startsWith('/products/')||pathname.startsWith('/pages/')||isFeed){
  if(!['GET','HEAD'].includes(request.method))return new Response(null,{status:405})
  const [d]=await sql`SELECT items,config FROM icm_catalog WHERE id=1`
  if(pathname==='/sitemap.xml')return new Response(request.method==='HEAD'?null:sitemap(url,d.items,settings(d.config)),{headers:{'Content-Type':'application/xml;charset=utf-8'}})
- if(pathname.startsWith('/products/')){
- const key=pathname.slice(10)
+ const pub=publishing(d.config?.publishing)
+ if(!isFeed&&pathname!=='/'){
+ const [,base,...tail]=pathname.split('/')
+ if(!Object.values(pub.paths).includes(base)&&!['products','pages','blog'].includes(base))return new Response('Not found',{status:404})
+ const to={products:pub.paths.product,pages:pub.paths.page,blog:pub.paths.post}[base]
+ if(typeof to==='string'&&to!==base){url.pathname='/'+to+(tail.length?'/'+tail.join('/'):'');return Response.redirect(url.href,301)}
+ const html=editorial(url,d.config,pub)
+ if(html)return new Response(request.method==='HEAD'?null:html,{headers})
+ if(base===pub.paths.post||!tail[0])return new Response('Not found',{status:404})
+ url.pathname=(base===pub.paths.product?'/products/':'/pages/')+tail.join('/')
+ }
+ if(url.pathname.startsWith('/products/')){
+ const key=url.pathname.slice(10)
  const p=d.items.find(r=>r.status==='Active'&&(r.sku===key||r.aliases?.includes(key)))
- if(p&&(p.handle||p.sku)!==key){url.pathname='/products/'+encodeURIComponent(p.handle||p.sku);return Response.redirect(url.href,301)}
+ if(p&&(p.handle||p.sku)!==key){url.pathname='/'+pub.paths.product+'/'+encodeURIComponent(p.handle||p.sku);return Response.redirect(url.href,301)}
  }
  if(isFeed)return d.config?.activeMarkets&&!d.config.activeMarkets.includes(url.searchParams.get('market'))?new Response('Inactive market',{status:404}):feed(url,d.items)
  const pref=(request.headers.get('cookie')||'').match(/(?:^|; *)icm_pref=(AE|SA|QA|OM|KW|BH)-(ar|en)(?:;|$)/)
  if(pref){if(!url.searchParams.has('market'))url.searchParams.set('market',pref[1]);if(!url.searchParams.has('lang'))url.searchParams.set('lang',pref[2])}
  if(!d.config?._connections?.analytics?.enabled&&d.config?.business)d.config.business.pixels={}
- const result=storefront(url,d.items,shop,{...settings(d.config),services:flags(await serviceEnv(sql,env,d.config))})
+ const result=storefront(url,d.items,shop,{...settings(d.config),pushKey:pub.alerts&&env.ICM_VAULT?(await unseal(env,'webpush/key'))?.public:null,services:flags(await serviceEnv(sql,env,d.config))})
  const responseHeaders={...headers}
+ responseHeaders['Content-Security-Policy']+="; worker-src 'self'"
  if(Object.values(d.config?.business?.pixels||{}).some(Boolean)){
  responseHeaders['Content-Security-Policy']=headers['Content-Security-Policy'].replace("script-src 'unsafe-inline'","script-src 'unsafe-inline' https://www.googletagmanager.com https://connect.facebook.net https://analytics.tiktok.com").replace("connect-src 'self'","connect-src 'self' https://*.google-analytics.com https://*.analytics.google.com https://www.facebook.com https://connect.facebook.net https://analytics.tiktok.com https://business-api.tiktok.com")
  }

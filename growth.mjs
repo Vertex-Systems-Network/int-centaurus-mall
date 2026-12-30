@@ -1,3 +1,4 @@
+import {smtp,smtpOn} from './smtp.mjs'
 import {sign,seal,unseal} from './vault.mjs'
 import {markets} from './shared.mjs'
 const escape=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
@@ -42,7 +43,7 @@ export async function dispatch({env,hash,person,k,m,r,id,url,items,lines,request
  const kv=env.ICM_VAULT
  r={blocks:['Message','Offer','Recommendations','Button'],channel:'Email',...r}
  if(await kv.get('optout/'+hash)||!await kv.get('member/'+hash))return false
- if(r.channel==='Email'&&(!env.RESEND_API_KEY||!env.MAIL_FROM)||r.channel==='SMS'&&env.TWILIO_SMS_FROM==='-'||r.channel==='WhatsApp'&&env.TWILIO_WA_FROM==='-')return false
+ if(r.channel==='Email'&&!smtpOn(env)&&(!env.RESEND_API_KEY||!env.MAIL_FROM)||r.channel==='SMS'&&env.TWILIO_SMS_FROM==='-'||r.channel==='WhatsApp'&&env.TWILIO_WA_FROM==='-')return false
  if(r.channel!=='Email'&&(!person.phone||!person.channels?.includes(r.channel)||!env.TWILIO_ACCOUNT_SID||!env.TWILIO_AUTH_TOKEN||!(r.channel==='SMS'?env.TWILIO_SMS_FROM:env.TWILIO_WA_FROM&&env.TWILIO_WA_TEMPLATE)))return false
  const key='j'+(await sign(env.ADMIN_KEY,id)).slice(0,24),variant=r.ab&&parseInt(key[1],16)%2?'B':'A',subject=variant==='B'?r.ab:r.subject
  if(await kv.get('touch/'+key))return true
@@ -56,7 +57,8 @@ export async function dispatch({env,hash,person,k,m,r,id,url,items,lines,request
  if(r.private&&r.percent)await seal(env,'offer/'+code,{market:m,flow:k,email:person.email,prefix:r.code,percent:r.percent,min:r.min},604800)
  const dest=new URL(url);dest.searchParams.set('utm_campaign',key)
  let provider
- if(r.channel==='Email')provider=(await request('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+env.RESEND_API_KEY,'Content-Type':'application/json','Idempotency-Key':id},body:JSON.stringify({from:env.MAIL_FROM,to:[person.email],subject,text,html})})).id
+ if(r.channel==='Email'&&smtpOn(env))await smtp(env,person.email,subject,text,html)
+ else if(r.channel==='Email')provider=(await request('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+env.RESEND_API_KEY,'Content-Type':'application/json','Idempotency-Key':id},body:JSON.stringify({from:env.MAIL_FROM,to:[person.email],subject,text,html})})).id
  else{
  const wa=r.channel==='WhatsApp',sid=env.TWILIO_ACCOUNT_SID
  provider=(await request('https://api.twilio.com/2010-04-01/Accounts/'+sid+'/Messages.json',{method:'POST',headers:{Authorization:'Basic '+btoa(sid+':'+env.TWILIO_AUTH_TOKEN)},body:new URLSearchParams(wa?{From:'whatsapp:'+env.TWILIO_WA_FROM,To:'whatsapp:'+person.phone,ContentSid:env.TWILIO_WA_TEMPLATE,ContentVariables:JSON.stringify({'1':subject,'2':r.body.replace(/\s+/g,' '),'3':parts.Offer||'Visit store','4':link,'5':stop})}:{From:env.TWILIO_SMS_FROM,To:person.phone,Body:subject+'\n'+text})})).sid

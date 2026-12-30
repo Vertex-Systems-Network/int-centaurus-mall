@@ -1,3 +1,4 @@
+import {visible,pathFor,languages} from '../publishing.mjs'
 import {matches} from '../advanced.mjs'
 import {publicDesign} from '../design.mjs'
 import {currencies} from '../locale.mjs'
@@ -12,6 +13,12 @@ export function publicItems(rows,market,ar){
 const escape=x=>String(x).replace(/[&<>"']/g,v=>'&#'+v.charCodeAt(0)+';')
 export function storefront(url,rows,template,cfg={},preview=false){
  const {name="My store",logo,mark,accent,headline,arabicHeadline,email,privacy,returns,shippingPolicy,facebook,instagram,tiktok,youtube}=cfg
+ const pub=cfg.publishing,lang=pub?.languages.includes(url.searchParams.get('lang'))?url.searchParams.get('lang'):url.searchParams.get('lang')==='ar'?'ar':'en'
+ const published=pub?visible(pub,lang):[]
+ const links=published.filter(x=>x.kind==='page').map(x=>[x.title,pathFor(pub,x)])
+ if(published.some(x=>x.kind==='post'))links.push(['Blog','/'+pub.paths.post+'?lang='+lang])
+ const variants=new Map(published.filter(d=>d.kind==='product').map(d=>[d.sku,d]))
+ if(variants.size)rows=rows.map(r=>{const t=variants.get(r.sku);return !t?r:{...r,title:t.title,arabic:t.title,description:t.body,arDescription:t.body,seoTitle:t.seo,arSeoTitle:t.seo,seoDescription:t.summary,arSeoDescription:t.summary}})
  const ar=url.searchParams.get('lang')==='ar', requested=url.searchParams.get('market')
  const enabled=cfg.activeMarkets??Object.keys(markets)
  const market=enabled.includes(requested)?requested:cfg.defaultMarket||'AE'
@@ -31,9 +38,9 @@ export function storefront(url,rows,template,cfg={},preview=false){
  const item=items.find(p=>p.sku===sku),meta=item&&rows.find(r=>r.sku===sku)
  const title=page?local(page.title)+' · '+name:sku===null&&local(theme.labels.homeTitle)|| (item?((ar?meta.arSeoTitle:meta.seoTitle)||item.title+' · '+name):name)
  const description=page?local(page.copy)?.slice(0,180)||title:sku===null&&local(theme.labels.homeMeta)||(item?((ar?meta.arSeoDescription:meta.seoDescription)||item.description.slice(0,180)||item.title):ar?'اكتشف مجموعاتنا في دول الخليج':'Explore '+name+' across the Gulf.')
- const data={preview,previewBag:preview&&url.pathname==='/bag',theme,slug,selectedCollection,currencies:Object.fromEntries(enabled.map(m=>[m,currencies[m]])),items,market,ar,sku,brandInfo:{threshold:cfg.marketing?.[market]?.threshold||0,cartMail:!!cfg.marketing?.[market]?.cart?.enabled,checkoutMail:cfg.marketing?.[market]?.checkout?.enabled??true,stack:!!cfg.ops?.stack,bundles:(cfg.ops?.bundles||[]).filter(b=>b.enabled&&b.market===market&&b.parts.every(c=>items.some(p=>p.sku===c.sku&&p.stock>=c.units))).map(b=>({name:b.name,parts:b.parts,off:b.off})),services:cfg.services||{},pixels:cfg.business?.pixels||{},name,logo,mark,accent,headline,arabicHeadline,email,privacy,returns,shippingPolicy,facebook,instagram,tiktok,youtube},fee:cfg.shipping?.[market]??null}
- const parts={TITLE:escape(title),DESCRIPTION:escape(description),LANG:ar?'ar':'en',DIR:ar?'rtl':'ltr',DATA:JSON.stringify(data).replaceAll('<','\\u003c'),ROBOTS:preview||slug!==null&&!page||!page&&(!items.length||sku!==null&&!item)?'noindex':'index,follow',PREVIEW:item?'<meta property="og:image" content="'+escape(item.images[0])+'">':''}
- if(item&&!preview)parts.PREVIEW+='<link rel="canonical" href="'+escape(url.origin+'/products/'+encodeURIComponent(item.handle)+'?market='+market+'&lang='+(ar?'ar':'en'))+'">'
+ const data={preview,previewBag:preview&&url.pathname==='/bag',theme,slug,selectedCollection,currencies:Object.fromEntries(enabled.map(m=>[m,currencies[m]])),items,market,ar,sku,brandInfo:{pushKey:cfg.pushKey,links,lang,paths:pub?.paths,locales:Object.fromEntries((pub?.languages||['en','ar']).map(l=>[l,languages[l]])),threshold:cfg.marketing?.[market]?.threshold||0,cartMail:!!cfg.marketing?.[market]?.cart?.enabled,checkoutMail:cfg.marketing?.[market]?.checkout?.enabled??true,stack:!!cfg.ops?.stack,bundles:(cfg.ops?.bundles||[]).filter(b=>b.enabled&&b.market===market&&b.parts.every(c=>items.some(p=>p.sku===c.sku&&p.stock>=c.units))).map(b=>({name:b.name,parts:b.parts,off:b.off})),services:cfg.services||{},pixels:cfg.business?.pixels||{},name,logo,mark,accent,headline,arabicHeadline,email,privacy,returns,shippingPolicy,facebook,instagram,tiktok,youtube},fee:cfg.shipping?.[market]??null}
+ const parts={TITLE:escape(title),DESCRIPTION:escape(description),LANG:lang,DIR:['ar','ur','fa'].includes(lang)?'rtl':'ltr',DATA:JSON.stringify(data).replaceAll('<','\\u003c'),ROBOTS:preview||slug!==null&&!page||!page&&(!items.length||sku!==null&&!item)?'noindex':'index,follow',PREVIEW:item?'<meta property="og:image" content="'+escape(item.images[0])+'">':''}
+ if(item&&!preview)parts.PREVIEW+='<link rel="canonical" href="'+escape(url.origin+'/'+(pub?.paths.product||'products')+'/'+encodeURIComponent(item.handle)+'?market='+market+'&lang='+lang)+'">'
  const source=preview?template.replace('<head>',`<head><meta http-equiv="Content-Security-Policy" content="connect-src 'none'; form-action 'none'">`):template
  return {body:source.replace(/@@(\w+)@@/g,(_,k)=>parts[k]),status:slug!==null&&!page||sku!==null&&!item?404:200}
 }

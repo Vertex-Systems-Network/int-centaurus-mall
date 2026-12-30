@@ -73,7 +73,8 @@ export function reconcile(next,previous){
  return next
 }
 export function sitemap(url,rows,cfg){
- const links=[url.origin+'/']
- for(const p of rows)if(p.status==='Active')for(const m of cfg.activeMarkets)if(p.prices[m]&&(cfg.theme?.features?.showSold!==false||p.prices[m].stock))for(const lang of ['en','ar'])links.push(url.origin+'/products/'+encodeURIComponent(p.handle||p.sku)+'?market='+m+'&amp;lang='+lang)
+ const links=[url.origin+'/'],pub=cfg.publishing
+ for(const d of pub?.docs||[])if(d.kind!=='product'&&d.status==='Published'&&pub.languages.includes(d.lang))links.push(url.origin+'/'+pub.paths[d.kind]+'/'+d.slug+'?lang='+d.lang)
+ for(const p of rows)if(p.status==='Active')for(const m of cfg.activeMarkets)if(p.prices[m]&&(cfg.theme?.features?.showSold!==false||p.prices[m].stock))for(const lang of pub?.languages||['en','ar'])links.push(url.origin+'/'+(pub?.paths.product||'products')+'/'+encodeURIComponent(p.handle||p.sku)+'?market='+m+'&amp;lang='+lang)
  return '<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+links.map(x=>'<url><loc>'+x+'</loc></url>').join('')+'</urlset>'
 }

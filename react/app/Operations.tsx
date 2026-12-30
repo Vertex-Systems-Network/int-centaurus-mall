@@ -1,3 +1,4 @@
+import {campaignLibrary} from '../../marketing.mjs'
 import React,{useEffect,useState} from 'react'
 import {markets,digits} from '../../shared.mjs'
 import {UiSelect} from './runtime'
@@ -42,11 +43,11 @@ export function Campaigns({analytics,initial,active,market,update,report,money,a
  const [list,setList]=useState(initial),[copied,setCopied]=useState('')
  const t=(a,b)=>ar?b:a
  const save=next=>{setList(next);update(next)}
- return <div className="stack"><section className="box"><div className="bar"><h2>{t('Campaign links','روابط الحملات')}</h2><button onClick={()=>save([{slug:crypto.randomUUID().slice(0,10),name:'',source:'Instagram',market,enabled:true},...list])}>{t('New campaign','حملة جديدة')}</button></div>
- <p>{t('Save before sharing. Reports count orders from the last campaign link opened in the same browser tab, excluding cancellations and returns.','احفظ قبل المشاركة. تُنسب الطلبات لآخر رابط في نفس التبويب باستثناء المرتجعات والإلغاءات.')}</p></section>
- <input type="search" placeholder="Campaign, market or source" value={term} onChange={e=>find(e.target.value)}/>{list.filter(c=>[c.name,c.market,c.source].join(" ").toLowerCase().includes(term.toLowerCase())).map((c,i)=>{
+ return <div className="stack"><section className="box"><div className="bar"><h2>{t('Campaign links','روابط الحملات')}</h2><button onClick={()=>save([...list,...campaignLibrary([market]).filter(c=>!list.some(x=>x.slug===c.slug))])}>Add missing presets · {market}</button><button onClick={()=>save([{slug:crypto.randomUUID().slice(0,10),name:'',source:'Instagram',market,enabled:true},...list])}>{t('New campaign','حملة جديدة')}</button></div>
+ <p>{t('Showing selected market. Search across all markets. These links track visits to checkout. Enable messages separately in Marketing. Save before sharing. Reports count orders from the last campaign link opened in the same browser tab, excluding cancellations and returns.','احفظ قبل المشاركة. تُنسب الطلبات لآخر رابط في نفس التبويب باستثناء المرتجعات والإلغاءات.')}</p></section>
+ <input type="search" placeholder="Campaign, market or source" value={term} onChange={e=>find(e.target.value)}/>{list.filter(c=>(term||c.market===market)&&[c.name,c.market,c.source].join(" ").toLowerCase().includes(term.toLowerCase())).map((c,i)=>{
  const patch=item=>save(list.map(x=>x===c?{...x,...item}:x))
- const link=location.origin+'/?'+new URLSearchParams({market:c.market,utm_campaign:c.slug,utm_source:c.source,utm_medium:'social'})
+ const link=location.origin+'/?'+new URLSearchParams({market:c.market,utm_campaign:c.slug,utm_source:c.source,utm_medium:c.source.toLowerCase()==='email'?'email':'social'})
  const stats=report.find(r=>r.market===c.market&&r.slug===c.slug)
  return <section className="box rule" key={c.slug}>
  <div className="ruleFields"><label>{t('Campaign name','اسم الحملة')}<input maxLength={100} value={c.name} onChange={e=>patch({name:e.target.value})}/></label>

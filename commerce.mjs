@@ -1,3 +1,4 @@
+import {publishing} from './publishing.mjs'
 import {unseal} from './vault.mjs'
 import {marketing,offers} from './marketing.mjs'
 import {policies,bundleSaving,signals,screenOrder} from './operations.mjs'
@@ -70,6 +71,7 @@ export function settings(a={}){
  return {credit:!!d.credit,limit,buy,free,code,automatic:!!d.automatic,type:d.type,market:d.market,min:d.min,value:d.value,start,expiry,skus:[...new Set(skus)],minQty,enabled:!!d.enabled}
  })
  if(new Set(out.deals.map(d=>d.code+'-'+d.market)).size!==out.deals.length)throw Error('Duplicate code for this market')
+ out.publishing=publishing(a.publishing)
  out.marketing=marketing(a.marketing,out.deals)
  return out
 }

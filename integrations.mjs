@@ -1,3 +1,6 @@
+import {pushBatch} from './alerts.mjs'
+import {languages} from './publishing.mjs'
+import {smtp,smtpOn} from './smtp.mjs'
 import {event,dispatch,insights} from './growth.mjs'
 import {message,presets,qualifies} from './marketing.mjs'
 import {risk,terminal,settle} from './terminal.mjs'
@@ -144,7 +147,7 @@ async function orderTask(env,sql,input){
  return addon.perform({env,sql,o,input,request})
 
 }
-export const flags=env=>({visitors:env.links?.visitors?.enabled&&env.ICM_VAULT?env.links.visitors.events||[]:null,online:ready(env,'payments'),reminders:ready(env,'mail')&&!!env.ICM_VAULT})
+export const flags=env=>({visitors:env.links?.visitors?.enabled&&env.ICM_VAULT?env.links.visitors.events||[]:null,online:ready(env,'payments'),reminders:(smtpOn(env)||ready(env,'mail'))&&!!env.ICM_VAULT})
 const emailKey=(env,email)=>sign(env.ADMIN_KEY,'subscription:'+email.toLowerCase().trim())
 async function subscribe(env,input,sql){
  const email=String(input.email||'').trim().toLowerCase()
@@ -185,14 +188,15 @@ async function reminder(req,env){
  return json({ok:true})
 }
 async function send(env,hash,subject,text,id){
- if(!ready(env,'mail')||await env.ICM_VAULT.get('optout/'+hash))return
+ if(!(smtpOn(env)||ready(env,'mail'))||await env.ICM_VAULT.get('optout/'+hash))return
  const person=await unseal(env,'member/'+hash)
  if(!person)return
  const stop=origin(env)+'/api/integrations/unsubscribe?key='+hash
+ if(smtpOn(env))return smtp(env,person.email,subject,text+'\n\nUnsubscribe · '+stop)
  await request('https://api.resend.com/emails',{method:'POST',headers:{...headers(env.RESEND_API_KEY),'Idempotency-Key':id},body:JSON.stringify({from:env.MAIL_FROM,to:[person.email],subject,text:text+'\n\nUnsubscribe · '+stop})})
 }
 async function schedule(env,input){
- if(!ready(env,'mail'))throw Error('Configure mail first')
+ if(!(smtpOn(env)||ready(env,'mail')))throw Error('Configure mail first')
  const date=Date.parse(input.date)
  if(!Number.isFinite(date)||date<Date.now()+60000||date>Date.now()+2592000000||!input.subject?.trim()||input.subject.length>120||!input.text?.trim()||input.text.length>8000)throw Error('Choose a time within 30 days and enter subject and body')
  await env.ICM_VAULT.put('frequent','mail',{expirationTtl:3024000})
@@ -289,7 +293,7 @@ async function mailJobs(sql,env){
  else if(next)await kv.delete('followCursor')
  await lifecycle(sql,env,cfg)
  }
- if(!ready(env,'mail'))return
+ if(!(smtpOn(env)||ready(env,'mail')))return
  const list=await kv.list({prefix:'campaign/',limit:10})
  for(const {name} of list.keys){
  const task=await unseal(env,name)
@@ -305,11 +309,12 @@ export async function jobs(sql,env){
  env=await serviceEnv(sql,env)
  const kv=env.ICM_VAULT,errors=[]
  async function run(name,fn){try{await fn()}catch{errors.push(name)}}
+ await run('browser alerts',()=>pushBatch(env))
  if(!await kv.get('daily/'+new Date().toISOString().slice(0,10)))await run('backup',async()=>{
  await archive(sql,env)
  await kv.put('daily/'+new Date().toISOString().slice(0,10),'ok',{expirationTtl:172800})
  })
- if(ready(env,'mail')||ready(env,'twilio'))await run('mail',()=>mailJobs(sql,env))
+ if((smtpOn(env)||ready(env,'mail'))||ready(env,'twilio'))await run('mail',()=>mailJobs(sql,env))
  if(ready(env,'payments'))await run('payments',async()=>{
  const pending=await sql`SELECT * FROM icm_orders WHERE status='Pending' AND details#>>'{payment,state}'='pending' AND created_at<now()-interval '45 minutes' AND details#>>'{payment,terminal}' IS NULL LIMIT 5`
  const readers=await sql`SELECT * FROM icm_orders WHERE status='Pending' AND details#>>'{payment,terminal}'='true' ORDER BY created_at DESC LIMIT 10`
@@ -388,6 +393,16 @@ export async function integration(req,env,sql){
  const user=await identity(req,env,sql)
  if(user?.role!=='Owner')return json({},403)
  env=await serviceEnv(sql,env)
+ if(route==='alerts'&&req.method==='GET')return json({result:await unseal(env,'webpush/result'),queued:!!await kv.get('webpush/batch')})
+ if(route==='translate'&&req.method==='POST'){
+ if(!env.TRANSLATE_API_KEY)return json({error:'Enable Google Translate and save its API key in Marketplace.'},409)
+ const {source,target,values}=await req.json()
+ if(!Object.hasOwn(languages,source)||!Object.hasOwn(languages,target)||!Array.isArray(values)||values.length>10||values.some(v=>typeof v!=='string')||values.join('').length>30000)return json({error:'Check languages or reduce translation length.'},400)
+ try{
+ const data=await request('https://translation.googleapis.com/language/translate/v2',{method:'POST',headers:{'Content-Type':'application/json','X-Goog-Api-Key':env.TRANSLATE_API_KEY},body:JSON.stringify({source,target,format:'text',q:values})})
+ return json({values:data.data.translations.map(x=>x.translatedText)})
+ }catch{return json({error:'Translation failed. Check Google API, billing, language and quota.'},502)}
+ }
  if(route==='growth'&&req.method==='GET')return json(await insights(sql,env,url.searchParams.get('market'),request,url.searchParams.get('cursor')))
  if(route==='reader'&&req.method==='GET'){
  if(!ready(env,'payments'))return json({enabled:false})
@@ -401,7 +416,7 @@ export async function integration(req,env,sql){
  const input=await req.json(),action=input.action
  try{
  let result
- if(['member','schedule','cancelCampaign'].includes(action)&&!ready(env,'mail')&&!(action==='member'&&ready(env,'twilio')))return json({},403)
+ if(['member','schedule','cancelCampaign'].includes(action)&&!(smtpOn(env)||ready(env,'mail'))&&!(action==='member'&&ready(env,'twilio')))return json({},403)
  if(action==='reader'&&ready(env,'payments'))result=await terminal(sql,env,stripe,input)
  else if(action==='configure')result=await configure({env,sql,input,requirements,request})
  else if(action==='initialize'){

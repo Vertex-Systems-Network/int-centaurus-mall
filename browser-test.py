@@ -157,8 +157,9 @@ p.reload();click('Backups');p.wait_for_timeout(550)
 assert 'Export #' in p.locator('main').inner_text()
 print('backups OK')
 click('Marketplace')
-p.locator('article .addon-guide').nth(8).wait_for()
-assert p.locator('article .addon-guide').count()==9
+p.locator('article .addon-guide').nth(12).wait_for()
+assert p.locator('article .addon-guide').count()==13
+assert p.locator('article .addon-guide').filter(has_text='Twilio · Setup').count()==1
 for g in p.locator('article .addon-guide').all():
  g.locator('summary').click()
  assert 'Troubleshooting' in g.inner_text()

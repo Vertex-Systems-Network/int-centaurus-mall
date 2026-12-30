@@ -1,3 +1,5 @@
+import {Publishing,Alerts,autoTranslate} from './Publishing'
+import {FileText,Newspaper,Languages as LanguagesIcon,Link2,Mail as MailIcon,Bell,Send} from 'lucide-react'
 import {Journeys} from './Journeys'
 import {Desk} from './OperationsDesk'
 import {ClipboardList} from 'lucide-react'
@@ -43,7 +45,7 @@ export default screen((props,{emit,expose,onMounted,onBeforeUnmount,watch,watchE
 
 
 const businessTab=ref('Alerts'),actions=ref([])
-const nav={Home:LayoutDashboard,Operations:ClipboardList,Business:Boxes,Marketplace:Workflow,Visitors:Users,Storefront:PanelLeft,Orders:ShoppingBag,Analytics:ChartColumn,Products:Package,Collections:Layers,Inventory:Boxes,Customers:Users,Discounts:TicketPercent,Media:Image,Markets:Globe,Marketing:Megaphone,Team:Shield,Settings}
+const nav={Home:LayoutDashboard,Operations:ClipboardList,Business:Boxes,Marketplace:Workflow,Visitors:Users,Storefront:PanelLeft,Pages:FileText,Blog:Newspaper,Orders:ShoppingBag,Analytics:ChartColumn,Products:Package,Collections:Layers,Inventory:Boxes,Customers:Users,Discounts:TicketPercent,Media:Image,Markets:Globe,Marketing:Megaphone,Campaigns:Send,"Email builder":MailIcon,Alerts:Bell,Languages:LanguagesIcon,Permalinks:Link2,Team:Shield,Settings}
 const role=ref('Owner'),report=ref<any[]>([])
 const features=ref<any>({}),facet=ref(''),salesMarket=ref(''),salesStatus=ref('')
 const allowed=computed(()=>Object.fromEntries(Object.entries(role.value==='Owner'?nav:{Orders:ShoppingBag,Customers:Users,Analytics:ChartColumn}).filter(([k])=>k==='Analytics'?features.value.analytics:k==='Visitors'?features.value.visitors:true)))
@@ -110,7 +112,9 @@ if(!settingsTabs.includes(settingsTab.value))settingsTab.value=settingsTabs[0]
 watch(settingsTab,v=>sessionStorage.setItem('settings-tab',v))
 const flag=(code:string)=>'/flags/'+code.toLowerCase()+'.svg'
 const reloadData=async()=>{reloading.value=true;try{await load()}finally{reloading.value=false}}
-watch(()=>config.value.driveClient,()=>{drive.value=null})
+watch(()=>config.value.driveClient,()=>{drive.value=null;renewal.value=false})
+watch(()=>config.value.mark,mark=>{const el=document.querySelector('link[rel=icon]') as HTMLLinkElement;if(el)el.href=mark||'/store-icon'})
+
 function reset(){
  demo.value=false;simulate=null;queue.value=[];
  designDirty.value=false;
@@ -148,7 +152,7 @@ onMounted(async()=>{
  window.addEventListener('pageshow',checkTab)
  try{
  const r=await fetch('/api/session',{cache:'no-store'})
- if(r.ok){const me=await r.json();role.value=me.role||'Owner';actions.value=me.actions||[];await load();await restoreDrive();restoreView()}else if(r.status!==401)throw Error('Could not check session. Refresh to retry.')
+ if(r.ok){const me=await r.json();role.value=me.role||'Owner';actions.value=me.actions||[];await load();restoreView();await restoreDrive()}else if(r.status!==401)throw Error('Could not check session. Refresh to retry.')
  }catch(e){warn(e)}finally{restoring.value=false}
 })
 onBeforeUnmount(()=>{document.removeEventListener('click',capture,true);window.removeEventListener('pageshow',checkTab);sessionChannel?.close()})
@@ -201,7 +205,11 @@ function go(p:string){if(['Analytics','Visitors'].includes(p)&&!allowed.value[p]
 function refresh(){if(clean()){designDirty.value=false;open(page.value);task(reloadData)}}
 function changeMarket(e:any){if(!clean()){e.target.value=market.value;return}designDirty.value=false;market.value=e.target.value;if(!demo.value)sessionStorage.setItem('store-market',market.value);config.value=JSON.parse(initialConfig);open(page.value)}
 function write(next:any[],to='Products',conf=config.value,message='Saved to Neon',view?:any){task(async()=>{
- next=reconcile(copy(next),rows.value);validate(next);const checked=settings(conf)
+ next=reconcile(copy(next),rows.value);validate(next);let checked=settings(conf)
+ if(!demo.value&&checked.publishing.auto.length){
+ await autoTranslate(api,checked.publishing,next,rows.value,JSON.parse(initialConfig).publishing)
+ checked=settings(checked)
+ }
  const d=await api('catalog',{rev:rev.value,rows:next,config:checked},'PUT')
  if(!demo.value)snapshot(next,d.rev)
  rev.value=d.rev;designerVersion.value++;rows.value=next;config.value=checked;syncMarket();initialConfig=JSON.stringify(checked);designDirty.value=false;if(!view)open(to);flash(demo.value?'Demo saved':message)
@@ -301,19 +309,27 @@ function prepareGoogle(){
  return loadingGoogle
 }
 watch(()=>[page.value,config.value.driveClient],()=>{
- if(!demo.value&&config.value.driveClient&&['Settings','Media'].includes(page.value))prepareGoogle().catch(()=>{})
+ if(!demo.value&&config.value.driveClient&&['Settings','Media'].includes(page.value)){prepareGoogle().catch(()=>{});if(logged.value&&!drive.value&&!location.hash.includes('driveCode')&&JSON.parse(initialConfig||'{}').driveClient===config.value.driveClient)restoreDrive()}
 })
 let tokenTimer:any
+const renewal=ref(false)
 function rememberDrive(token:string,until:number){
  clearTimeout(tokenTimer)
  drive.value=token
- tokenTimer=setTimeout(()=>{if(drive.value===token)drive.value=null},Math.max(1,until-Date.now()))
+ tokenTimer=setTimeout(()=>{if(drive.value===token){if(renewal.value)restoreDrive(true);else drive.value=null}},Math.max(1,until-Date.now()-(renewal.value?60000:0)))
 }
-async function restoreDrive(){
+async function restoreDrive(force=false){
  const id=config.value.driveClient
  if(!id||demo.value||role.value!=='Owner')return
  try{
- const result=await api('drive',{action:'restore',id})
+ const callback=new URLSearchParams(location.hash.slice(1))
+ const code=callback.get('driveCode')
+ if(code)history.replaceState({},'',location.pathname+location.search)
+ const result=await api('drive',code?{action:'exchange',id,code,state:callback.get('state')}:{action:'restore',id,force})
+ renewal.value=!!result.offline
+ if(result.error){drive.value=null;warn(result.error)}
+ if(code&&result.connected)flash('Drive connected · automatic renewal enabled')
+ if(!result.connected&&result.offline)drive.value=null
  if(result.connected&&logged.value&&id===config.value.driveClient){
  rememberDrive(result.token,result.until)
  prepareGoogle().catch(()=>{})
@@ -346,6 +362,7 @@ function driveConnect(){
  const id=config.value.driveClient
  if(!id)return warn(isAr.value?'افتح القنوات ثم دليل إعداد الخدمات واربط Google Drive.':'Open Settings → API setup guide → Google Drive. Save the web client ID first.')
  if(id!==JSON.parse(initialConfig).driveClient)return warn(isAr.value?'احفظ التغييرات أولاً':'Click Save changes before connecting Google Drive.')
+ if(renewal.value){if(!dirty.value)task(async()=>{const result=await api('drive',{action:'authorize',id});location.assign(result.url)});else warn('Save your changes before connecting Drive.');return}
  const connectBtn=trigger
  connectBtn?.setAttribute('aria-busy','true')
  const stop=()=>connectBtn?.removeAttribute('aria-busy')
@@ -379,7 +396,7 @@ function driveConnect(){
  }catch(e){stop();warn(e)}
 }
 const mediaPage=ref<any>(),queue=ref<any[]>([])
-const used=computed(()=>uniq([config.value.logo,config.value.mark,...gallery.value,...(draft.value?pics.value:[]),draft.value?.image,...[config.value.theme,config.value.themeDraft,config.value.previousTheme].flatMap(t=>t?[t.emptyImage,...t.sections.map((s:any)=>s.image),...t.pages.map((p:any)=>p.image)]:[])]).filter(u=>u.startsWith('https://')))
+const used=computed(()=>uniq([...config.value.publishing.docs.map(x=>x.image),config.value.logo,config.value.mark,...gallery.value,...(draft.value?pics.value:[]),draft.value?.image,...[config.value.theme,config.value.themeDraft,config.value.previousTheme].flatMap(t=>t?[t.emptyImage,...t.sections.map((s:any)=>s.image),...t.pages.map((p:any)=>p.image)]:[])]).filter(u=>u.startsWith('https://')))
 const library=computed(()=>uniq([...config.value.media,...used.value]))
 async function original(u){
  const id=u.match(/^https:\/\/drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/)?.[1]
@@ -401,7 +418,7 @@ function batchMedia(urls,folder,remove){
  }
  });flash('Updated '+chosen.length+' images')})
 }
-const mediaProps=computed(()=>({read:original,onBatch:batchMedia,ar:isAr.value,links:library.value,rows:rows.value,thumb,error:error.value,drive:!!drive.value,busy:busy.value,demo:demo.value,meta:config.value.mediaMeta,stored:config.value.media,used:used.value,queue:queue.value}))
+const mediaProps=computed(()=>({renewal:renewal.value,read:original,onBatch:batchMedia,ar:isAr.value,links:library.value,rows:rows.value,thumb,error:error.value,drive:!!drive.value,busy:busy.value,demo:demo.value,meta:config.value.mediaMeta,stored:config.value.media,used:used.value,queue:queue.value}))
 // Only commit library changes. A product, settings tab or design may still have unsaved edits.
 async function saveLibrary(change:Function){
  const baseline=JSON.parse(initialConfig)
@@ -421,7 +438,7 @@ function replaceMedia(u:string,v:string){
  if(u===v||!library.value.includes(v)||!confirm(isAr.value?'استبدال الصورة في جميع المنتجات والتصاميم؟':'Replace this image in all products and designs? Both files will stay in the library.'))return
  const c=copy(config.value), swap=x=>x===u?v:x
  c.media=uniq([...c.media,u,v])
- c.logo=swap(c.logo);c.mark=swap(c.mark)
+ c.publishing.docs.forEach(x=>x.image=swap(x.image));c.logo=swap(c.logo);c.mark=swap(c.mark)
  for(const t of [c.theme,c.previousTheme,c.themeDraft])if(t){
  t.emptyImage=swap(t.emptyImage)
  for(const row of [...t.sections,...t.pages])if(row.image===u)row.image=v
@@ -455,14 +472,14 @@ async function uploadOne(q:any){
  const boundary='icm'+crypto.randomUUID()
  const body=new Blob(['--'+boundary+'\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n',JSON.stringify({name:f.name}),'\r\n--'+boundary+'\r\nContent-Type: '+f.type+'\r\n\r\n',f,'\r\n--'+boundary+'--'])
  const r=await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id',{method:'POST',headers:{...headers,'Content-Type':'multipart/related; boundary='+boundary},body})
- if(r.status===401){drive.value=null;await api('drive',{action:'clear'})}
+ if(r.status===401){if(renewal.value)await restoreDrive(true);else drive.value=null}
  if(!r.ok)throw Error('Upload failed · '+r.status)
  q.id=(await r.json()).id
  }
  if(!q.shared){
  q.state='Sharing…'
  const a=await fetch('https://www.googleapis.com/drive/v3/files/'+q.id+'/permissions',{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify({role:'reader',type:'anyone',allowFileDiscovery:false})})
- if(a.status===401){drive.value=null;await api('drive',{action:'clear'})}
+ if(a.status===401){if(renewal.value)await restoreDrive(true);else drive.value=null}
  if(!a.ok)throw Error('Private file · sharing failed '+a.status)
  q.shared=true
  }
@@ -560,7 +577,7 @@ return function draw() {
                 });
               }} /></div> : null}{['Products', 'Home'].includes(page.value) && !draft.value ? <button className={classes("primary")} onClick={($event: any) => {
               edit();
-            }}><Plus />{L('Add product')}</button> : null}{draft.value ? <button form="editor" disabled={busy.value} className={classes("primary")}><Check />{L('Save product')}</button> : null}{['Settings', 'Markets', 'Discounts','Marketing'].includes(page.value) ? <button disabled={busy.value} className={classes("primary")} onClick={($event: any) => {
+            }}><Plus />{L('Add product')}</button> : null}{draft.value ? <button form="editor" disabled={busy.value} className={classes("primary")}><Check />{L('Save product')}</button> : null}{['Settings', 'Markets', 'Discounts','Marketing','Email builder','Campaigns'].includes(page.value) ? <button disabled={busy.value} className={classes("primary")} onClick={($event: any) => {
               saveSettings($event);
             }}>{L('Save changes')}</button> : null}</div></div>{error.value ? <div role="alert" className={classes("error")}>{L(error.value)}<button aria-label={L("Close")} onClick={($event: any) => {
             error.value = '';
@@ -783,7 +800,7 @@ return function draw() {
             designDirty.value = $event;
           }} onRefresh={($event: any) => {
             go(page.value);
-          }} /> : page.value === 'Analytics' && features.value.analytics ? <section className={classes("stack")}><div className={classes("box")}><h2>{isAr.value ? 'تحليل الطلبات' : 'Order analytics'}</h2><div className="toolrow"><UiSelect items={[{value:'',label:'All markets'},...codes]} value={salesMarket.value} onValueChange={v=>salesMarket.value=v}/><UiSelect items={[{value:'',label:'All statuses'},...uniq(totals.value.map(x=>x.status))]} value={salesStatus.value} onValueChange={v=>salesStatus.value=v}/></div><p>{isAr.value ? 'كل الفترات حسب السوق وحالة الطلب. القيم تشمل الشحن والخصومات.' : 'All time by market and status. Order values include shipping and discounts.'}</p></div><div className={classes("split")}>{each(codes.filter(m=>!salesMarket.value||salesMarket.value===m), m => <section className={classes("box")}><small>{L(countries[m])}</small><h2>{money(totals.value.find(x => x.market === m && x.status === 'Delivered')?.amount || 0, m)}</h2><p>{isAr.value ? 'قيمة الطلبات المسلّمة' : 'Delivered order value'}</p>{each(totals.value.filter(x => x.market === m&&(!salesStatus.value||x.status===salesStatus.value)), x => <div className={classes("line")}><span>{L(x.status)} · {x.n}</span><b>{money(x.amount, m)}</b></div>)}</section>)}</div></section> : page.value==='Team'?<Team permissions={config.value.business.permissions} save={permissions=>write(rows.value,'Team',{...config.value,business:{...config.value.business,permissions}})} api={api} demo={demo.value} ar={isAr.value}/>:page.value==='Marketing'?<><Journeys api={api} key={rev.value+'-'+market.value} m={market.value} ar={isAr.value} data={copy(config.value.marketing||{})} update={v=>config.value.marketing=v}/><section className="box"><h2>Customer follow-up</h2><label>Days since last order<input type="number" min={1} max={730} value={config.value.followDays} onChange={e=>config.value.followDays=Number(e.target.value)}/></label><p>Customers → Follow-up due automatically lists inactive customers. No messages are sent.</p></section><Campaigns analytics={features.value.analytics} key={rev.value+'-'+market.value} ar={isAr.value} initial={copy(config.value.campaigns)} active={config.value.activeMarkets} market={market.value} update={next=>config.value.campaigns=copy(next)} report={report.value} money={money}/></>:page.value === 'Discounts' ? <ReactPanel panel="discounts" key={rev.value + '-' + market.value} data={discountData.value} /> : page.value === 'Settings' ? <TabsRoot value={settingsTab.value ?? ""} orientation="vertical" dir={isAr.value ? 'rtl' : 'ltr'} activationMode="manual" className={classes("settingsShell")} onValueChange={($event: any) => {
+          }} /> : page.value === 'Analytics' && features.value.analytics ? <section className={classes("stack")}><div className={classes("box")}><h2>{isAr.value ? 'تحليل الطلبات' : 'Order analytics'}</h2><div className="toolrow"><UiSelect items={[{value:'',label:'All markets'},...codes]} value={salesMarket.value} onValueChange={v=>salesMarket.value=v}/><UiSelect items={[{value:'',label:'All statuses'},...uniq(totals.value.map(x=>x.status))]} value={salesStatus.value} onValueChange={v=>salesStatus.value=v}/></div><p>{isAr.value ? 'كل الفترات حسب السوق وحالة الطلب. القيم تشمل الشحن والخصومات.' : 'All time by market and status. Order values include shipping and discounts.'}</p></div><div className={classes("split")}>{each(codes.filter(m=>!salesMarket.value||salesMarket.value===m), m => <section className={classes("box")}><small>{L(countries[m])}</small><h2>{money(totals.value.find(x => x.market === m && x.status === 'Delivered')?.amount || 0, m)}</h2><p>{isAr.value ? 'قيمة الطلبات المسلّمة' : 'Delivered order value'}</p>{each(totals.value.filter(x => x.market === m&&(!salesStatus.value||x.status===salesStatus.value)), x => <div className={classes("line")}><span>{L(x.status)} · {x.n}</span><b>{money(x.amount, m)}</b></div>)}</section>)}</div></section> : page.value==='Team'?<Team permissions={config.value.business.permissions} save={permissions=>write(rows.value,'Team',{...config.value,business:{...config.value.business,permissions}})} api={api} demo={demo.value} ar={isAr.value}/>:['Pages','Blog','Languages','Permalinks'].includes(page.value)?<Publishing key={page.value+rev.value} section={page.value} c={copy(config.value.publishing)} rows={copy(rows.value)} api={api} onChange={v=>config.value.publishing=v} save={v=>write(rows.value,page.value,{...copy(config.value),publishing:v})}/>:page.value==='Alerts'?<Alerts api={api} c={copy(config.value.publishing)} save={v=>write(rows.value,'Alerts',{...copy(config.value),publishing:v})}/>:page.value==='Campaigns'?<Campaigns analytics={features.value.analytics} key={rev.value+'-'+market.value} ar={isAr.value} initial={copy(config.value.campaigns)} active={config.value.activeMarkets} market={market.value} update={next=>config.value.campaigns=copy(next)} report={report.value} money={money}/>:page.value==='Email builder'?<Journeys builder api={api} key={rev.value+'-'+market.value} m={market.value} ar={isAr.value} data={copy(config.value.marketing||{})} update={v=>config.value.marketing=v}/>:page.value==='Marketing'?<><div className="toolrow"><button onClick={()=>go('Email builder')}><MailIcon/> Open email builder</button><button onClick={()=>go('Campaigns')}><Send/> View campaigns</button></div><Journeys api={api} key={rev.value+'-'+market.value} m={market.value} ar={isAr.value} data={copy(config.value.marketing||{})} update={v=>config.value.marketing=v}/><section className="box"><h2>Customer follow-up</h2><label>Days since last order<input type="number" min={1} max={730} value={config.value.followDays} onChange={e=>config.value.followDays=Number(e.target.value)}/></label><p>Customers → Follow-up due automatically lists inactive customers. No messages are sent.</p></section><button onClick={()=>go('Campaigns')}>Campaign links</button></>:page.value === 'Discounts' ? <ReactPanel panel="discounts" key={rev.value + '-' + market.value} data={discountData.value} /> : page.value === 'Settings' ? <TabsRoot value={settingsTab.value ?? ""} orientation="vertical" dir={isAr.value ? 'rtl' : 'ltr'} activationMode="manual" className={classes("settingsShell")} onValueChange={($event: any) => {
             settingsTab.value = $event;
           }}><div className="compactSettings"><label>{L('Settings')}<UiSelect aria-label={L('Settings')} items={settingsTabs.map((value,i)=>({value,label:isAr.value?['هوية المتجر','خدمة العملاء','القنوات','التواصل الاجتماعي','خلاصات المخزون','البنية التحتية','دليل الإعداد'][i]:value}))} value={settingsTab.value} onValueChange={v=>settingsTab.value=v}/></label></div><TabsList aria-label="Settings"  className={classes("settingsSide")}>{each(settingsTabs, (label, i) => <TabsTrigger value={label} key={label}><Dynamic as={[Store, Users, Workflow, Globe, Boxes, Settings, Layers][i]} />{isAr.value ? ['هوية المتجر', 'خدمة العملاء', 'القنوات', 'التواصل الاجتماعي', 'خلاصات المخزون', 'البنية التحتية', 'دليل الإعداد'][i] : label}</TabsTrigger>)}</TabsList><TabsContent value={settingsTabs[0]} className={classes("settingsPanel")}><section className={classes("box")}><h2>{L('Store identity')}</h2><label>{L('Store name')}<input value={config.value.name ?? ""} onChange={($event: any) => {
                     config.value.name = $event.target.value;

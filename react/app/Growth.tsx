@@ -3,7 +3,7 @@ import {ArrowUp,ArrowDown,GripVertical,ChevronRight} from 'lucide-react'
 import {UiSelect} from './runtime'
 import {presets} from '../../marketing.mjs'
 import {markets} from '../../shared.mjs'
-export function Builder({r,edit,k,m}){
+export function Builder({r,edit,k,m,builder=false}){
  const move=(from,to)=>{if(from===to||to<0||to>3||from<0||from>3)return
  const blocks=[...r.blocks];blocks.splice(to,0,...blocks.splice(from,1));edit({blocks})}
  return <div className="stack">
@@ -17,7 +17,7 @@ export function Builder({r,edit,k,m}){
  <small>Messages split approximately 50/50. Compare variants in Performance. </small>
  {k==='referral'?<p>Friends only · first order · shareable seven-day code</p>:<label><input type="checkbox" checked={r.private} onChange={e=>edit({private:e.target.checked})}/> Unique code for recipient · 7 days</label>}
  <details><summary>Follow-up if no purchase</summary><label>Second subject · blank disables follow-up<input maxLength={150} value={r.follow} onChange={e=>edit({follow:e.target.value})}/></label><label>Wait hours · 24 to 120<input type="number" min={24} max={120} value={r.delay} onChange={e=>edit({delay:Number(e.target.value)})}/></label><small>Uses the same message and offer. Enable only with permission for additional messages.</small></details>
- <details><summary>Design email · drag blocks to reorder</summary>
+ <details open={builder||undefined}><summary>Design email · drag blocks to reorder</summary>
  <div className="mailPreview"><h3>{r.subject}</h3>
  {r.blocks.map((b,i)=><div key={b} draggable onDragStart={e=>e.dataTransfer.setData('text/plain',b)} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();move(r.blocks.indexOf(e.dataTransfer.getData('text/plain')),i)}}>
  <GripVertical size={16}/><span><b>{b}</b><br/>{({Message:r.body,Offer:r.percent?(r.private?'Personal code':r.code)+' · '+r.percent+'%':'No coupon',Recommendations:r.sku||'Up to three available items',Button:'Visit store'})[b]}</span>

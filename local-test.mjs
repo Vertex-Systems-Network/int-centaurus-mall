@@ -13,7 +13,7 @@ for(const n of ['gb','ae','sa','om','kw','bh','qa'])files['/flags/'+n+'.svg']=fs
 import fs from 'node:fs'
 const root='react/.output/public/'
 for(let n of fs.readdirSync(root,{recursive:true}))if(fs.statSync(root+n).isFile())files['/admin/'+n]=fs.readFileSync(root+n,'utf8')
-const built=await build({stdin:{contents:src.replace("import assets from 'react-assets'",()=>'const assets='+JSON.stringify(files)),resolveDir:process.cwd()+'/live'},bundle:true,format:'esm',loader:{'.html':'text'},write:false})
+const built=await build({stdin:{contents:src.replace("import assets from 'react-assets'",()=>'const assets='+JSON.stringify(files)),resolveDir:process.cwd()+'/live'},bundle:true,external:['cloudflare:sockets'],format:'esm',loader:{'.html':'text'},write:false})
 const worker=(await import('data:text/javascript;base64,'+Buffer.from(built.outputFiles[0].contents).toString('base64'))).default
 const data=new Map()
 const kv={put:async(k,v,o)=>data.set(k,{v,metadata:o?.metadata}),get:async(k,t)=>t==='json'?JSON.parse(data.get(k)?.v||'null'):data.get(k)?.v??null,delete:async k=>data.delete(k),list:async({prefix})=>({list_complete:true,keys:[...data].filter(([name])=>name.startsWith(prefix)).map(([name,item])=>({name,metadata:item.metadata}))})}

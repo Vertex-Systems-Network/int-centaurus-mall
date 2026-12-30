@@ -71,3 +71,6 @@ export async function offers(sql,cfg,input,id='',lookup){
  }
  return cfg
 }
+export function campaignLibrary(active){
+ return active.flatMap(m=>Object.entries(presets).map(([key,[name]])=>({market:m,slug:'icm-'+m.toLowerCase()+'-'+key,name,source:'Email',enabled:false})))
+}

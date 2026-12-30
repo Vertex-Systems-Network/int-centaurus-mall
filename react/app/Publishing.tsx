@@ -1,0 +1,83 @@
+import React,{useState} from 'react'
+import {UiSelect,ImageField} from './runtime'
+import {languages,sourceProduct,pathFor} from '../../publishing.mjs'
+import {Plus,Languages,FileText,Trash2,ArrowLeft,ExternalLink} from 'lucide-react'
+const slugify=s=>s.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,80)
+const choices=list=>list.map(value=>({value,label:languages[value]}))
+export async function translate(api,d,target){
+ const fields=['title','body','summary','seo','category'].filter(k=>d[k])
+ const {values}=await api('integrations/translate',{source:d.lang,target,values:fields.map(k=>d[k])})
+ if(!values||values.length!==fields.length)throw Error('Translation unavailable')
+ const copy={...d,id:crypto.randomUUID(),lang:target,status:'Draft'}
+ fields.forEach((k,i)=>copy[k]=values[i])
+ return copy
+}
+export async function autoTranslate(api,c,rows,prior,old){
+ if(!c.auto.length)return
+ const sources=[...c.docs.filter(d=>d.lang==='en'&&!old.docs.some(x=>x.id===d.id)),...rows.filter(r=>!prior.some(x=>x.sku===r.sku)).map(sourceProduct)]
+ for(const d of sources)for(const target of c.auto){
+ if(c.docs.some(x=>x.group===d.group&&x.lang===target))continue
+ c.docs.push(await translate(api,d,target))
+ }
+}
+export function Publishing({section,c,rows,api,onChange,save}){
+ const [doc,set]=useState(null),[term,search]=useState(''),[status,filter]=useState('All'),[language,choose]=useState('All'),[target,to]=useState('ar'),[busy,wait]=useState(false),[error,notice]=useState(''),[preview,show]=useState(false)
+ const kind=section==='Pages'?'page':section==='Blog'?'post':'product'
+ const change=patch=>onChange({...c,...patch})
+ const saveDoc=d=>{const docs=[d,...c.docs.filter(x=>x.id!==d.id)];save({...c,docs})}
+ const patch=part=>{const next={...doc,...part};set(next);change({docs:[next,...c.docs.filter(x=>x.id!==doc.id)]})}
+ function edit(d){set(d);show(false);notice('')}
+ async function createTranslation(d,auto){
+ const found=c.docs.find(x=>x.group===d.group&&x.lang===target)
+ if(found)return edit(found)
+ wait(true);notice('')
+ try{
+ const next=auto?await translate(api,d,target):{...d,id:crypto.randomUUID(),lang:target,status:'Draft'}
+ edit(next);change({docs:[next,...c.docs]})
+ }catch(e){notice(e.message)}finally{wait(false)}
+ }
+ const matches=d=>[d.title,d.slug,d.sku,d.category].join(' ').toLowerCase().includes(term.toLowerCase())&&(status==='All'||d.status===status)&&(language==='All'||d.lang===language)
+ const list=c.docs.filter(d=>d.kind===kind&&matches(d))
+ const button=<button className="primary" onClick={()=>save(c)}>Save settings</button>
+ if(section==='Permalinks')return <section className="box stack"><h2>URL structure</h2><p>Use one lowercase base per type. Original default links redirect to the current base.</p>{Object.entries(c.paths).map(([key,value]:any)=><label key={key}>{key} base<input value={value} onChange={e=>change({paths:{...c.paths,[key]:e.target.value}})}/><small>{location.origin}/{value}/example</small></label>)}{button}</section>
+ const err=error&&<p role="alert">{error}</p>
+ const select=<label>Translate into<UiSelect items={choices(c.languages.filter(l=>l!=='en'))} value={target} onValueChange={to}/></label>
+ if(doc){
+ const url=doc.kind==='product'?'/'+c.paths.product+'/'+encodeURIComponent(rows.find(x=>x.sku===doc.sku)?.handle||doc.sku)+'?lang='+doc.lang:pathFor(c,doc)
+ return <section className="box stack">
+ <div className="bar"><button onClick={()=>edit(null)}><ArrowLeft/> List</button><b>{languages[doc.lang]} · {doc.status}</b>
+ <button onClick={()=>show(!preview)}>{preview?'Edit':'Preview'}</button><button className="primary" onClick={()=>saveDoc(doc)}>Save {doc.status==='Draft'?'draft':'& publish'}</button></div>
+ {err}
+ {preview?<article dir="auto" className="mailPreview"><h2>{doc.title}</h2>{doc.image&&<img style={{maxWidth:'100%'}} src={doc.image}/>}<p style={{whiteSpace:'pre-wrap'}}>{doc.body}</p></article>:<>
+ <div className="toolrow"><label>Title<input dir="auto" maxLength={180} value={doc.title} onChange={e=>patch({title:e.target.value,...(!doc.slug||doc.slug===slugify(doc.title)?{slug:slugify(e.target.value)}:{})})}/></label>
+ <label>Status<UiSelect items={['Draft','Published']} value={doc.status} onValueChange={status=>patch({status})}/></label></div>
+ {kind==='post'&&<div className="toolrow">{['author','date','category'].map(k=><label key={k}>{k}<input type={k==='date'?'date':'text'} value={doc[k]||''} onChange={e=>patch({[k]:e.target.value})}/></label>)}</div>}
+ <label>Content<textarea aria-label="Content" dir="auto" rows={12} value={doc.body} onChange={e=>patch({body:e.target.value})}/></label>
+ {kind!=='product'&&<><ImageField label="Cover image" value={doc.image||''} onValueChange={image=>patch({image})}/><label>Permalink slug<input value={doc.slug} onChange={e=>patch({slug:e.target.value})}/></label></>}
+ <label>SEO title<input dir="auto" maxLength={180} value={doc.seo||''} onChange={e=>patch({seo:e.target.value})}/></label>
+ <label>Search description and excerpt<textarea rows={3} dir="auto" maxLength={500} value={doc.summary||''} onChange={e=>patch({summary:e.target.value})}/></label>
+ <div style={{overflowWrap:'anywhere'}}><small>{location.origin+url}</small><h3 style={{color:'#1747a6'}}>{doc.seo||doc.title}</h3>{(doc.summary||doc.body).slice(0,160)}</div>
+ {doc.lang==='en'&&<div className="toolrow">{select}<button disabled={busy||!doc.title} onClick={()=>createTranslation(doc,true)}><Languages/> {busy?'Translating…':'Google Translate'}</button><button onClick={()=>createTranslation(doc,false)}>Manual translation</button></div>}
+ <small>Replace bracketed instructions before publishing. Store name and email use {'{{store}}'} and {'{{email}}'}. Review legal wording for each market.</small>
+ <button className="danger" onClick={()=>{if(confirm('Delete this entry?'))save({...c,docs:c.docs.filter(x=>x.id!==doc.id)})}}><Trash2/> Delete entry</button></>}
+ </section>
+ }
+ return <div className="stack">{kind==='product'&&<section className="box stack"><h2>Content languages</h2><p>English and Arabic are built in. Additional languages translate product and editorial content. Checkout controls use English outside Arabic.</p>
+ <div className="toolrow">{Object.keys(languages).map(l=><label key={l}><input type="checkbox" disabled={['en','ar'].includes(l)} checked={c.languages.includes(l)} onChange={e=>{if(!e.target.checked&&target===l)to('ar');change({languages:e.target.checked?[...c.languages,l]:c.languages.filter(v=>v!==l),auto:c.auto.filter(v=>v!==l)})}}/>{languages[l]}</label>)}</div>
+ <h3>Auto-translate new English entries</h3><p>Selected languages send new product, page and post text to Google Cloud on save. Translation charges may apply. Review drafts before publishing.</p>
+ <div className="toolrow">{c.languages.filter(l=>l!=='en').map(l=><label key={l}><input type="checkbox" checked={c.auto.includes(l)} onChange={e=>change({auto:e.target.checked?[...c.auto,l]:c.auto.filter(v=>v!==l)})}/>{languages[l]}</label>)}{button}</div></section>}
+ <section className="box stack"><div className="bar"><h2>{kind==='product'?'Product translations':section} · {list.length}</h2>
+ {kind!=='product'&&<button className="primary" onClick={()=>{const id=crypto.randomUUID();edit({id,group:id,title:'',slug:'',body:'',status:'Draft',lang:'en',kind,date:new Date().toISOString().slice(0,10)})}}><Plus/> New {kind}</button>}</div>
+ {err}<div className="toolrow"><input type="search" aria-label="Search content" placeholder="Title, category, SKU or slug" value={term} onChange={e=>search(e.target.value)}/><UiSelect items={['All','Draft','Published']} value={status} onValueChange={filter}/><UiSelect items={[{label:'All languages',value:'All'},...choices(c.languages)]} value={language} onValueChange={choose}/></div>
+ {kind==='product'&&<>{select}{rows.map(sourceProduct).filter(x=>matches({...x,status:'Published'})).map(x=><div className="bar" key={x.sku}><b>{x.title} · {x.sku}</b><button disabled={busy} onClick={()=>createTranslation(x,true)}>Google Translate</button><button onClick={()=>createTranslation(x,false)}>Manual translation</button></div>)}</>}
+ {list.map(d=><div className="bar" key={d.id}><button onClick={()=>edit(d)}><FileText/>{d.title||'Untitled'}</button><small>{languages[d.lang]} · {d.status}</small>{d.status==='Published'&&d.kind!=='product'&&<a href={pathFor(c,d)} target="_blank" rel="noreferrer"><ExternalLink size={16}/> View</a>}</div>)}
+ {!list.length&&<p>No matching {kind} entries yet.</p>}</section></div>
+}
+export function Alerts({api,c,save}){
+ const [report,set]=useState(''),[busy,wait]=useState(false)
+ return <section className="box stack"><h2>Store notifications</h2>
+ <p>Offer browser alerts in the storefront footer. Only visitors who opt in can receive updates. Publishing a page, article or active product, or changing product content or prices, queues one notification per save. Stock changes from purchases are excluded.</p>
+ <div className="bar"><strong>{c.alerts?'Enabled':'Off'}</strong><button className={c.alerts?'danger':'primary'} onClick={()=>save({...c,alerts:!c.alerts})}>{c.alerts?'Disable browser alerts':'Enable browser alerts'}</button></div>
+ <small>Delivery depends on the scheduled worker, browser permission and supported push services. Multiple changes may be grouped into the latest update.</small>
+ <button disabled={busy} onClick={async()=>{wait(true);try{const {result,queued}=await api('integrations/alerts');set(queued?'Sending in batches':result?result.at+' · '+result.sent+' accepted · '+result.failed+' failed':'No deliveries yet')}catch(e){set(e.message)}finally{wait(false)}}}>Check delivery status</button><p role="status">{report}</p></section>
+}

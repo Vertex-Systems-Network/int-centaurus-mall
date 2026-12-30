@@ -1,3 +1,4 @@
+import {renew} from './drive-renew.mjs'
 const name='__Host-icm_session'
 const life=7*86400
 const enc=new TextEncoder()
@@ -48,12 +49,23 @@ export async function manage(req,env,sql,user){
  const dbMode=await ready(sql)
  const cookieReply=(data,value='',seconds=0)=>Response.json(data,{headers:{'Cache-Control':'private,no-store','Set-Cookie':driveCookie(value,seconds)}})
  if(data.action==='clear'){
+ if(env.ICM_VAULT){
+ const [store]=await sql`SELECT config->>'driveClient' AS client FROM icm_catalog WHERE id=1`
+ if(store?.client)await env.ICM_VAULT.delete('drive-owner/'+store.client)
+ }
  if(dbMode)await sql`UPDATE icm_sessions SET drive=NULL WHERE token_hash=${user.hash}`
  await log(sql,user,'Drive session disconnected')
  return cookieReply({ok:true})
  }
  const [row]=await sql`SELECT to_jsonb(s)->'drive' AS drive,c.config->>'driveClient' AS client FROM icm_sessions s CROSS JOIN icm_catalog c WHERE c.id=1 AND s.token_hash=${user.hash}`
  if(!row?.client||data.id!==row.client)return reply({error:'Save your Drive client ID first.'},409)
+ if(['restore','authorize','exchange'].includes(data.action)){
+ try{
+ const result=await renew(req,env,sql,data,user)
+ if(result)return reply(result)
+ if(data.action!=='restore')return reply({error:'Enable Drive renewal in Marketplace first.'},400)
+ }catch{return reply({error:'Drive renewal unavailable. Check setup or retry.'},503)}
+ }
  const key=await crypto.subtle.importKey('raw',await crypto.subtle.digest('SHA-256',enc.encode('icm-drive-v1:'+env.ADMIN_KEY+':'+read(req))),'AES-GCM',false,['encrypt','decrypt'])
  const crypt=iv=>({name:'AES-GCM',iv,additionalData:enc.encode(row.client)})
  if(data.action==='restore'){

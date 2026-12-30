@@ -1,3 +1,4 @@
+import {changed,keypair} from './alerts.mjs'
 import {grant} from './access.mjs'
 import {desk} from './desk.mjs'
 import {rateTable} from './exchange.mjs'
@@ -60,8 +61,12 @@ export async function handle(req,env,sql){
  try{body=JSON.parse(raw);validate(body.rows);if(!Number.isInteger(body.rev))throw Error()}catch{return reply({},400)}
  let cfg
  try{cfg=body.config?settings(body.config):null}catch(e){return reply({error:e.message},400)}
- const [prev]=await sql`SELECT config FROM icm_catalog WHERE id=1 AND rev=${body.rev}`
+ const [prev]=await sql`SELECT config,items FROM icm_catalog WHERE id=1 AND rev=${body.rev}`
  if(!prev)return reply({},409)
+ if(cfg?.publishing?.alerts){
+ if(!env.ICM_VAULT)return reply({error:'Connect private storage for browser alerts.'},400)
+ await keypair(env)
+ }
  const links=structuredClone(prev.config._connections)
  if(cfg&&links?.grants)links.grants=links.grants.filter(g=>{
  const match=x=>x.name===g.name&&x.market===g.market&&x.enabled
@@ -69,6 +74,8 @@ export async function handle(req,env,sql){
  return old&&next&&JSON.stringify(settings(prev.config).ops[g.kind].find(match))===JSON.stringify(next)
  })
  const [d]=await sql`UPDATE icm_catalog SET config=COALESCE(${cfg?JSON.stringify(cfg):null}::jsonb,config) || CASE WHEN config ? '_connections' THEN jsonb_build_object('_connections',${JSON.stringify(links||{})}::jsonb) ELSE '{}'::jsonb END,items=${JSON.stringify(body.rows)}::jsonb,rev=rev+1,updated_at=now() WHERE id=1 AND rev=${body.rev} AND coalesce(config->'_connections','{}'::jsonb)=${JSON.stringify(prev.config._connections||{})}::jsonb RETURNING rev`
+ if(d&&cfg?.publishing?.alerts)await changed(env,prev,cfg,body.rows,new URL(req.url).origin)
+ if(d&&prev.config?.publishing?.alerts&&cfg&&!cfg.publishing.alerts)await env.ICM_VAULT?.delete('webpush/batch')
  if(d)await log(sql,user,'Saved catalogue · revision '+d.rev)
  return d?reply(d):reply({},409)
 }

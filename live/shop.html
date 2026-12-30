@@ -17,7 +17,8 @@ const {preview,previewBag,theme,slug,selectedCollection,currencies,items,market,
 const $=s=>document.getElementById(s),t=(en,arabic)=>ar?arabic:en,esc=v=>String(v??'').replace(/[&<>"']/g,x=>'&#'+x.charCodeAt(0)+';')
 const markets={AE:['AED','United Arab Emirates','الإمارات'],SA:['SAR','Saudi Arabia','السعودية'],QA:['QAR','Qatar','قطر'],KW:['KWD','Kuwait','الكويت'],BH:['BHD','Bahrain','البحرين'],OM:['OMR','Oman','عُمان']}
 const name=m=>markets[m][ar?2:1],currency=markets[market][0],money=v=>'<bdi>'+currency+' '+v.toFixed(['KW','BH','OM'].includes(market)?3:2)+'</bdi>'
-const url=(code='',m=market,a=ar)=>(code?'/products/'+encodeURIComponent(byId.get(code)?.handle||code):'/')+'?market='+m+'&lang='+(a?'ar':'en')
+const locale=brandInfo.lang||'en',bases=brandInfo.paths||{product:'products',page:'pages'}
+const url=(code='',m=market,a=locale)=>(code?'/'+bases.product+'/'+encodeURIComponent(byId.get(code)?.handle||code):'/')+'?market='+m+'&lang='+(typeof a==='boolean'?(a?'ar':'en'):a)
 const svg=d=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+d+'"/></svg>',heart=svg('M12 21 3 12C-3 4 7 0 12 7C17 0 27 4 21 12Z'),bag=svg('M4 7h16l1 15H3L4 7M8 9V6a4 4 0 018 0v3')
 const byId=new Map(items.map(x=>[x.sku,x])),panel=$('panel'),unique=a=>[...new Set(a)],key='icm-store-2-'+market
 let wish=new Set(),cart=new Map(),tag='',quantity=1
@@ -380,7 +381,7 @@ document.addEventListener('keydown',e=>{
  }
 })
 const displayCurrency=m=>'<span>'+esc(currencies[m][ar?1:0])+'</span> <bdi>'+markets[m][0]+'</bdi>'
-const languageMenu=switcher('languages',t('Language','اللغة'),flag(ar?'sa':'gb')+'<bdi>'+(ar?'AR':'EN')+'</bdi>',[false,true].map(a=>'<a aria-current="'+(a===ar)+'" href="'+(slug?destination('/pages/'+slug).replace('lang='+(ar?'ar':'en'),'lang='+(a?'ar':'en')):url(sku||'',market,a))+'">'+flag(a?'sa':'gb')+'<bdi>'+(a?'AR':'EN')+'</bdi> '+(a?'العربية':'English')+'</a>').join(''))
+const languageMenu=switcher('languages',t('Language','اللغة'),flag(ar?'sa':'gb')+'<bdi>'+locale.toUpperCase()+'</bdi>',Object.entries(brandInfo.locales||{en:'English',ar:'العربية'}).map(([l,label])=>'<a aria-current="'+(l===locale)+'" href="'+(slug?'/'+bases.page+'/'+encodeURIComponent(slug)+'?market='+market+'&lang='+l:url(sku||'',market,l))+'">'+(l==='ar'||l==='en'?flag(l==='ar'?'sa':'gb'):'')+'<bdi>'+l.toUpperCase()+'</bdi> '+esc(label)+'</a>').join(''))
 const currencyMenu=switcher('currencies',t('Currency and market','العملة والبلد'),flag(market)+displayCurrency(market),Object.keys(currencies).map(m=>'<a aria-current="'+(m===market)+'" href="'+url(sku||'',m)+'">'+flag(m)+displayCurrency(m)+'</a>').join(''))
 $('nav').innerHTML=languageMenu+currencyMenu+'<button id=saved aria-label="'+t('Wishlist','المفضلة')+'" onclick="drawer(true)"></button><button id=basket aria-label="'+t('Bag','الحقيبة')+'" onclick="drawer(false)"></button>'
 if(!preview)document.cookie='icm_pref='+market+'-'+(ar?'ar':'en')+'; Path=/; Max-Age=31536000; SameSite=Lax; Secure'
@@ -396,6 +397,29 @@ document.addEventListener('click',e=>{
 window.addEventListener('pageshow',()=>{document.body.classList.remove('navigating');document.querySelectorAll('.spinning').forEach(b=>pending(b,false))})
 
 $('footer').innerHTML='<span>© '+business+'</span><a href="#top">'+t('Back to top ↑','العودة للأعلى ↑')+'</a>'
+if(!preview&&brandInfo.pushKey&&'serviceWorker' in navigator&&'PushManager' in window&&'Notification' in window){
+ const button=document.createElement('button')
+ const display=on=>button.textContent=on?t('Turn off store alerts','إيقاف التنبيهات'):t('Get store alerts','تفعيل التنبيهات')
+ display(false);$('footer').append(button)
+ let active
+ navigator.serviceWorker.getRegistration('/').then(r=>r?.pushManager.getSubscription()).then(s=>{active=s;display(!!s)}).catch(()=>{})
+ button.onclick=async()=>{
+ button.disabled=true
+ try{
+ const remove=!!active
+ if(!active){
+ if(await Notification.requestPermission()!=='granted')throw Error()
+ await navigator.serviceWorker.register('/store-alerts.js')
+ const reg=await navigator.serviceWorker.ready
+ active=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:brandInfo.pushKey})
+ }
+ try{await send('alerts/subscribe',{endpoint:active.endpoint,remove})}catch(e){if(!remove){await active.unsubscribe();active=null}throw e}
+ if(remove){await active.unsubscribe();active=null}
+ display(!!active)
+ }catch{button.textContent=t('Alerts unavailable · retry','تعذر التفعيل · حاول مجدداً')}finally{button.disabled=false}
+ }
+}
+for(const [title,href] of brandInfo.links||[]){const a=document.createElement('a');a.href=href;a.textContent=title;$('footer').append(a)}
 for(const key of ['facebook','instagram','tiktok','youtube','privacy','shippingPolicy','returns','email'])if(opts.footerLinks&&brandInfo[key]){
  let a=document.createElement('a');a.href=(key==='email'?'mailto:':'')+brandInfo[key];a.textContent=key==='email'?brandInfo[key]:({shippingPolicy:t('Shipping','الشحن'),privacy:t('Privacy','الخصوصية'),returns:t('Returns','الإرجاع')})[key]||key;a.rel='noreferrer';$('footer').append(a)
 }

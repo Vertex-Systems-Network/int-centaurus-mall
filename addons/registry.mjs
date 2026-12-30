@@ -1,3 +1,4 @@
+import {smtp} from '../smtp.mjs'
 import {change} from './community.mjs'
 import {shipping,requirements} from './providers.mjs'
 export {shipping}
@@ -18,7 +19,7 @@ export async function serviceEnv(sql,original,config){
  const env={...original,links:state,unavailable:[],shipDefaults:Object.fromEntries(shipping.flatMap(p=>p.fields.map(k=>[k,original[k]])))}
  for(const [id,keys] of Object.entries(requirements))if(id!=='backups'&&(!state[id]?.enabled||state[id].ref))for(const k of keys)delete env[k]
  for(const [id,entry] of Object.entries(state)){
- if(!entry?.ref||!entry.enabled||config&&!['payments','mail'].includes(id))continue
+ if(!entry?.ref||!entry.enabled||config&&!['payments','mail','smtp'].includes(id))continue
  try{
  const fields=await unseal(original,scope(id,entry.ref))
  if(!fields)throw Error()
@@ -72,6 +73,7 @@ export async function configure({env,sql,input,requirements,request}){
  try{const obj=JSON.parse(s);if(!obj||Array.isArray(obj)||typeof obj!=='object')throw Error()}catch{throw Error('Invalid JSON for '+key)}
  }
  }
+ if(id==='smtp')await smtp(values)
  if(id==='twilio'){
  const {TWILIO_ACCOUNT_SID:sid,TWILIO_SMS_FROM:sms,TWILIO_WA_FROM:wa,TWILIO_WA_TEMPLATE:template}=values
  if(!/^AC[a-f0-9]{32}$/i.test(sid)||![sms,wa].every(x=>x==='-'||/^\+[1-9]\d{7,14}$/.test(x))||sms==='-'&&wa==='-'||(wa==='-'?template!=='-':!/^HX[a-f0-9]{32}$/i.test(template)))throw Error('Check account SID, sender numbers and content SID')

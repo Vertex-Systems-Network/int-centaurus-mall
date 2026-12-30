@@ -11,6 +11,9 @@ function download(data,name){
 const tips={
  shippo:'Create a Shippo API token and enter your sender address. Save verifies the token and starts tracking. Test with a test token first. COD collection is separate.',
  payments:'Stripe · Set secret key and signing secret, then register /api/integrations/webhook for checkout.session.completed and checkout.session.expired. Use test mode first. Card checkout is optional for AE, SA and QA.',
+ renewal:'Use the client secret from the same Google web OAuth client as the Drive ID. Add your exact site origin followed by /api/drive-return to Authorized redirect URIs. Save credentials, then open Media and connect once.',
+ translate:'Enable Cloud Translation API in Google Cloud, enable billing and create a key restricted to Cloud Translation. Save the key. In Languages select the destination and create a translation draft. Usage can incur charges.',
+ smtp:'Use the provider hostname, 465 for TLS or 587 for STARTTLS, login, app password and a verified sender email. Saving verifies AUTH LOGIN without sending. Active SMTP takes priority over Resend.',
  twilio:'Twilio · Enter Account SID and Auth Token. Enter sender numbers with + and country code. Use - for an unused sender and its template. WhatsApp needs an approved HX template with five variables. Capture separate consent in Marketing.',
  mail:'Resend · Verify the sending domain. Set sender and API key. Record prior opt-in before scheduling email. Messages include an unsubscribe link.',
  meta:'Use a catalog management token, catalog ID and Graph API version. Use a dedicated catalogue per market.',
@@ -57,7 +60,7 @@ export function Connections({api,market,rev,demo,refresh,onRevision,onFeatures,g
  {status.archives.map(key=><div className="line" key={key}><span>{key.slice(7)}</span><button onClick={()=>run('review',{key})}>Verify archive</button>
   {review===key&&<button onClick={()=>confirm('Export private customer, order and store data to this device?')&&run('download',{key})}>Export private copy</button>}
  {review===key&&<button onClick={()=>confirm('Restore missing products as unpriced drafts? Current products and orders are preserved.')&&run('restore',{key,rev})}>Recover missing products</button>}</div>)}</>}
- {k==='mail'&&!status.missing[k].length&&<><div className="toolrow">{field('email','Subscriber','email')}{field('consent','Consent evidence')}<button onClick={()=>run('member',{market,email:form.email,consent:form.consent})}>Record opt-in</button></div>
+ {['mail','smtp'].includes(k)&&!status.missing[k].length&&<><div className="toolrow">{field('email','Subscriber','email')}{field('consent','Consent evidence')}<button onClick={()=>run('member',{market,email:form.email,consent:form.consent})}>Record opt-in</button></div>
  {field('date','Start in local time','datetime-local')}{field('subject','Subject')}
  <textarea placeholder="Campaign message" value={form.text||''} onChange={e=>fields({...form,text:e.target.value})}/>
  <button disabled={!form.date} onClick={()=>confirm('Schedule delivery to all opted-in recipients?')&&run('schedule',{subject:form.subject,text:form.text,date:new Date(form.date).toISOString()})}>Schedule campaign</button>

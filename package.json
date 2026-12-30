@@ -4,7 +4,7 @@
   "description": "",
   "main": "worker.mjs",
   "scripts": {
-    "test": "node test.mjs && node test-store.mjs && node test-integrations.mjs && node test-operations.mjs",
+    "test": "node test.mjs && node test-store.mjs && node test-integrations.mjs && node test-operations.mjs && node test-publishing.mjs",
     "build": "npm --prefix react run generate && node pack.mjs",
     "setup": "node --env-file-if-exists=.env.local setup.mjs",
     "check": "npm test && npm run build"
