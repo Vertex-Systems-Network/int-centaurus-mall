@@ -189,8 +189,10 @@ export async function orders(request,sql,action,env){
  return result({totals,recent,coupons,campaigns,features})
  }
  if(view==='Customers'){
- const rows=await sql`WITH buyers AS (
- SELECT lower(details#>>'{buyer,email}') AS email,details->'buyer' AS buyer,created_at,id FROM icm_orders WHERE NOT(details ? 'pos') AND (${market}::text='' OR details->>'market'=${market})
+ const rows=await sql`WITH links AS (
+ SELECT lower(p->>'email') AS canonical,lower(v) AS alias FROM icm_catalog CROSS JOIN LATERAL jsonb_array_elements(coalesce(config->'profiles','[]'::jsonb)) p CROSS JOIN LATERAL jsonb_array_elements_text(p->'linked') v WHERE id=1
+ ), buyers AS (
+ SELECT coalesce(links.canonical,lower(details#>>'{buyer,email}')) AS email,details->'buyer' AS buyer,created_at,id FROM icm_orders LEFT JOIN links ON links.alias=lower(details#>>'{buyer,email}') WHERE NOT(details ? 'pos') AND (${market}::text='' OR details->>'market'=${market})
  ), contacts AS (
  SELECT lower(p->>'email') AS email,jsonb_build_object('email',lower(p->>'email'),'name',p->>'name','city',p->>'city','address',p->>'address','phone',p->>'phone') AS buyer
  FROM icm_catalog CROSS JOIN LATERAL jsonb_array_elements(coalesce(config->'profiles','[]'::jsonb)) p
@@ -208,7 +210,7 @@ export async function orders(request,sql,action,env){
  WHERE (${market}::text='' OR details->>'market'=${market}) AND (${status}::text='' OR status=${status})
  AND (NULLIF(${from},'')::date IS NULL OR created_at>=NULLIF(${from},'')::date) AND (NULLIF(${to},'')::date IS NULL OR created_at<NULLIF(${to},'')::date+1) AND (${payFilter}::text='' OR (${payFilter}='cod' AND details->>'payment' IS NULL AND details->>'pos' IS NULL) OR (${payFilter}='pos' AND details->>'pos' IS NOT NULL) OR (${payFilter} IN ('paid','pending') AND details#>>'{payment,state}'=${payFilter}) OR (${payFilter}='refund' AND details->>'refund' IS NOT NULL))
  AND (${trackingFilter}::text='' OR CASE WHEN coalesce(trim(details->>'tracking'),'')='' THEN 'no' ELSE 'yes' END=${trackingFilter})
- AND (${email}::text='' OR lower(details#>>'{buyer,email}')=lower(${email}))
+ AND (${email}::text='' OR lower(details#>>'{buyer,email}')=lower(${email}) OR lower(details#>>'{buyer,email}') IN (SELECT lower(v) FROM icm_catalog CROSS JOIN LATERAL jsonb_array_elements(config->'profiles') p CROSS JOIN LATERAL jsonb_array_elements_text(p->'linked') v WHERE lower(p->>'email')=lower(${email})))
  AND strpos(lower(id::text||' '||details::text),lower(${q}::text))>0 ORDER BY created_at DESC,id LIMIT 50 OFFSET ${start}`)
  return result(await sql`SELECT id,created_at,status,details FROM icm_orders ORDER BY created_at DESC,id LIMIT 100 OFFSET ${start}`)
  }

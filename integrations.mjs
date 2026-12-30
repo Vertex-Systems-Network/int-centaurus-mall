@@ -1,3 +1,5 @@
+import {discuss} from './discussion.mjs'
+import {canTranslate} from './regional.mjs'
 import {scheduledRelease} from './workspace.mjs'
 import {pushBatch} from './alerts.mjs'
 import {languages} from './publishing.mjs'
@@ -359,11 +361,13 @@ export async function jobs(sql,env){
 }
 export async function integration(req,env,sql){
  const url=new URL(req.url),route=url.pathname.split('/').pop(),kv=env.ICM_VAULT
+ if(route==='comments')return discuss(req,env,sql)
  if(route==='go'&&req.method==='GET'){
  const key=url.searchParams.get('id')
  if(!/^j[a-f0-9]{24}$/.test(key))return json({},404)
  const t=await unseal(env,'touch/'+key)
  if(!t)return json({},404)
+ if(t.sample)await kv.put(t.sample,'1',{metadata:{variant:t.variant,at:t.at,clicked:true},expirationTtl:7776000})
  await kv.put('clicked/'+key,'1',{expirationTtl:7776000})
  return new Response(null,{status:302,headers:{location:t.url,'Cache-Control':'no-store','Referrer-Policy':'no-referrer'}})
  }
@@ -404,6 +408,7 @@ export async function integration(req,env,sql){
  const user=await identity(req,env,sql)
  if(user?.role!=='Owner')return json({},403)
  env=await serviceEnv(sql,env)
+ if(route==='moderation')return discuss(req,env,sql,true)
  if(route==='overview'&&req.method==='GET'){
  const m=url.searchParams.get('market'),days=Number(url.searchParams.get('days'))
  if(!Object.hasOwn(markets,m)||![7,30,90].includes(days))return json({},400)
@@ -423,6 +428,8 @@ export async function integration(req,env,sql){
  if(route==='translate'&&req.method==='POST'){
  if(!env.TRANSLATE_API_KEY)return json({error:'Enable Google Translate and save its API key in Marketplace.'},409)
  const {source,target,values}=await req.json()
+ const [saved]=await sql`SELECT config->'publishing' AS pub FROM icm_catalog WHERE id=1`
+ if(!canTranslate(saved?.pub||{languages:['en','ar']},source,target))return json({error:'Save active languages before translating.'},400)
  if(!Object.hasOwn(languages,source)||!Object.hasOwn(languages,target)||!Array.isArray(values)||values.length>10||values.some(v=>typeof v!=='string')||values.join('').length>30000)return json({error:'Check languages or reduce translation length.'},400)
  try{
  const data=await request('https://translation.googleapis.com/language/translate/v2',{method:'POST',headers:{'Content-Type':'application/json','X-Goog-Api-Key':env.TRANSLATE_API_KEY},body:JSON.stringify({source,target,format:'text',q:values})})

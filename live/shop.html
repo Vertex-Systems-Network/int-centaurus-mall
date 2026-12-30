@@ -154,7 +154,7 @@ const opts=theme.features
 function destination(path){
  if(path.startsWith('/')&&!path.startsWith('//')){
  const u=new URL(path,'https://store.invalid')
- u.searchParams.set('market',market);u.searchParams.set('lang',ar?'ar':'en')
+ u.searchParams.set('market',market);u.searchParams.set('lang',locale)
  return u.pathname+u.search+u.hash
  }
  if(path.startsWith('#')&&(sku||slug))return url()+path
@@ -385,7 +385,7 @@ const displayCurrency=m=>'<span>'+esc(currencies[m][ar?1:0])+'</span> <bdi>'+mar
 const languageMenu=switcher('languages',t('Language','اللغة'),flag(ar?'sa':'gb')+'<bdi>'+locale.toUpperCase()+'</bdi>',Object.entries(brandInfo.locales||{en:'English',ar:'العربية'}).map(([l,label])=>'<a aria-current="'+(l===locale)+'" href="'+(slug?'/'+bases.page+'/'+encodeURIComponent(slug)+'?market='+market+'&lang='+l:url(sku||'',market,l))+'">'+(l==='ar'||l==='en'?flag(l==='ar'?'sa':'gb'):'')+'<bdi>'+l.toUpperCase()+'</bdi> '+esc(label)+'</a>').join(''))
 const currencyMenu=switcher('currencies',t('Currency and market','العملة والبلد'),flag(market)+displayCurrency(market),Object.keys(currencies).map(m=>'<a aria-current="'+(m===market)+'" href="'+url(sku||'',m)+'">'+flag(m)+displayCurrency(m)+'</a>').join(''))
 $('nav').innerHTML=languageMenu+currencyMenu+'<button id=saved aria-label="'+t('Wishlist','المفضلة')+'" onclick="drawer(true)"></button><button id=basket aria-label="'+t('Bag','الحقيبة')+'" onclick="drawer(false)"></button>'
-if(!preview)document.cookie='icm_pref='+market+'-'+(ar?'ar':'en')+'; Path=/; Max-Age=31536000; SameSite=Lax; Secure'
+if(!preview)document.cookie='icm_pref='+market+'-'+locale+'; Path=/; Max-Age=31536000; SameSite=Lax; Secure'
 function pending(b,on){b.classList.toggle('spinning',on);b.setAttribute('aria-busy',String(on))}
 document.addEventListener('click',e=>{
  const link=e.target.closest('a')

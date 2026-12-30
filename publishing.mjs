@@ -15,17 +15,26 @@ export const safeSlug=s=>/^[a-z0-9]+(-[a-z0-9]+)*$/.test(s)&&s.length<=165
 export function publishing(raw){
  const c=raw??defaults(),paths=['page','post','product'].map(k=>c.paths[k])
  if(new Set(paths).size!==3||paths.some(x=>typeof x!=='string'||!safeSlug(x)||['admin','api','feeds','receipt','flags','store-icon','wholesale','assets','bag'].includes(x))||paths.some((x,i)=>['pages','blog','products'].includes(x)&&x!==['pages','blog','products'][i]))throw Error('Use three different URL bases made of lowercase letters, digits and hyphens.')
- if(!Array.isArray(c.languages)||!c.languages.includes('en')||!c.languages.includes('ar')||!Array.isArray(c.auto)||c.auto.some(x=>x==='en'||!c.languages.includes(x))||c.languages.some(x=>!Object.hasOwn(languages,x)))throw Error('Check content languages.')
+ const defaultLanguage=c.defaultLanguage??'en',timeZone=c.timeZone??'Asia/Dubai'
+ if(typeof timeZone!=='string'||timeZone.length>70)throw Error('Check time zone')
+ new Intl.DateTimeFormat('en',{timeZone})
+ const strings={}
+ for(const [l,map] of Object.entries(c.strings||{})){
+ if(!Object.hasOwn(languages,l)||!map||Object.keys(map).length>2500||Object.entries(map).some(([key,v])=>!key||key.length>500||typeof v!=='string'||v.length>1000))throw Error('Check interface translations')
+ strings[l]=map
+ }
+ if(!Array.isArray(c.languages)||!c.languages.length||!c.languages.includes(defaultLanguage)||!Array.isArray(c.auto)||c.auto.some(x=>x===defaultLanguage||!c.languages.includes(x))||c.languages.some(x=>!Object.hasOwn(languages,x)))throw Error('Check content languages.')
  if(!Array.isArray(c.docs)||c.docs.length>600)throw Error('Limit 600 entries.')
  const seen=new Set()
  const docs=c.docs.map(x=>{
  const d={}
- for(const k of ['id','group','kind','slug','lang','title','body','summary','seo','image','status','author','date','publishAt','sku','category']){
+ for(const k of ['id','group','kind','slug','lang','title','body','summary','seo','image','status','author','date','publishAt','sku','category','sourceStamp']){
  const v=x[k]??''
  if(typeof v!=='string'||v.length>(k==='body'?30000:k==='image'?1500:k==='summary'?500:180))throw Error('Check '+k)
  d[k]=v
  }
- if(!safeSlug(d.id)||!safeSlug(d.group)||!safeSlug(d.slug)||!['post','page','product'].includes(d.kind)||!Object.hasOwn(languages,d.lang)||!['Draft','Published'].includes(d.status)||!d.title.trim()||d.image&&!/^https:\/\//i.test(d.image)||d.kind==='product'&&(!d.sku||d.lang==='en'))throw Error('Check title, language, status and permalink.')
+ if(!safeSlug(d.id)||!safeSlug(d.group)||!safeSlug(d.slug)||!['post','page','product'].includes(d.kind)||!Object.hasOwn(languages,d.lang)||!['Draft','Published'].includes(d.status)||!d.title.trim()||d.image&&!/^https:\/\//i.test(d.image)||d.kind==='product'&&!d.sku)throw Error('Check title, language, status and permalink.')
+ if(d.kind==='post')d.comments=x.comments===true
  if(d.publishAt&&!Number.isFinite(Date.parse(d.publishAt)))throw Error('Check publishing date')
  if(d.status!=='Draft')d.publishAt=''
  d.revisions=(x.revisions||[]).slice(0,5).map(r=>({title:String(r.title).slice(0,180),body:String(r.body).slice(0,30000),at:String(r.at).slice(0,30)}))
@@ -36,15 +45,15 @@ export function publishing(raw){
  }
  return d
  })
- return {docs,paths:Object.fromEntries(['page','post','product'].map(k=>[k,c.paths[k]])),languages:[...new Set(c.languages)],auto:[...new Set(c.auto)],alerts:c.alerts===true}
+ return {defaultLanguage,timeZone,strings,docs,paths:Object.fromEntries(['page','post','product'].map(k=>[k,c.paths[k]])),languages:[...new Set(c.languages)],auto:[...new Set(c.auto)],alerts:c.alerts===true}
 }
 export const pathFor=(c,d)=>'/'+c.paths[d.kind]+'/'+d.slug+'?lang='+d.lang
 export function visible(c,lang){
  const list=c.docs.filter(d=>d.status==='Published'&&c.languages.includes(d.lang))
- return list.filter(d=>d.lang===lang||d.lang==='en'&&!list.some(v=>v.group===d.group&&v.lang===lang))
+ return list.filter(d=>d.lang===lang||d.lang===(c.defaultLanguage||'en')&&!list.some(v=>v.group===d.group&&v.lang===lang))
 }
 export function sourceProduct(x){
- return {kind:'product',group:'sku-'+Array.from(new TextEncoder().encode(x.sku),v=>v.toString(16).padStart(2,'0')).join(''),sku:x.sku,title:x.title,slug:(x.handle||x.sku).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'product',body:x.description||x.title,summary:x.seoDescription||'',seo:x.seoTitle||'',lang:'en'}
+ return {kind:'product',group:'sku-'+Array.from(new TextEncoder().encode(x.sku),v=>v.toString(16).padStart(2,'0')).join(''),sku:x.sku,title:x.title,slug:(x.handle||x.sku).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'product',body:x.description||x.title,summary:x.seoDescription||'',seo:x.seoTitle||'',lang:x.sourceLang||'en'}
 }
 export function formatArticle(value){
  const text=String(value).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')

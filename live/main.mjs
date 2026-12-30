@@ -91,7 +91,7 @@ export default {async fetch(request,env){
  if(p&&(p.handle||p.sku)!==key){url.pathname='/'+pub.paths.product+'/'+encodeURIComponent(p.handle||p.sku);return Response.redirect(url.href,301)}
  }
  if(isFeed)return d.config?.activeMarkets&&!d.config.activeMarkets.includes(url.searchParams.get('market'))?new Response('Inactive market',{status:404}):feed(url,d.items)
- const pref=(request.headers.get('cookie')||'').match(/(?:^|; *)icm_pref=(AE|SA|QA|OM|KW|BH)-(ar|en)(?:;|$)/)
+ const pref=(request.headers.get('cookie')||'').match(/(?:^|; *)icm_pref=(AE|SA|QA|OM|KW|BH)-([a-z]{2})(?:;|$)/)
  if(pref){if(!url.searchParams.has('market'))url.searchParams.set('market',pref[1]);if(!url.searchParams.has('lang'))url.searchParams.set('lang',pref[2])}
  if(!d.config?._connections?.analytics?.enabled&&d.config?.business)d.config.business.pixels={}
  const result=storefront(url,d.items,shop,{...settings(d.config),pushKey:pub.alerts&&env.ICM_VAULT?(await unseal(env,'webpush/key'))?.public:null,services:flags(await serviceEnv(sql,env,d.config))})

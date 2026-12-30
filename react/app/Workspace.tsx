@@ -1,11 +1,12 @@
+import {wallTime,utcTime} from '../../regional.mjs'
 import React,{useEffect,useState} from 'react'
 import {UiSelect} from './runtime'
 import {adjustInventory} from '../../workspace.mjs'
 import {markets} from '../../shared.mjs'
 import {ArrowRight,Search,Truck,Boxes,ClipboardList,Trash2,Check,Plus,Star} from 'lucide-react'
-export function Schedule({value,set}){
- const date=value?new Date(value):null
- return <label>Publish automatically<input type="datetime-local" value={date?new Date(date.getTime()-date.getTimezoneOffset()*60000).toISOString().slice(0,16):''} onChange={e=>set(e.target.value?new Date(e.target.value).toISOString():'')}/><small>Local time · Leave blank to keep as draft.</small></label>
+export function Schedule({value,set,zone='Asia/Dubai'}){
+ const [error,msg]=useState('')
+ return <label>Publish automatically<input type="datetime-local" value={value?wallTime(value,zone):''} onChange={e=>{try{set(e.target.value?utcTime(e.target.value,zone):'');msg('')}catch(err){msg(err.message)}}}/><small>{zone} · Leave blank to keep as draft.</small>{error&&<span role="alert">{error}</span>}</label>
 }
 export function Finder({api,cfg,rows,open,edit,order,customer,close,ar}){
  const [q,set]=useState(''),[matches,list]=useState([]),[err,msg]=useState('')

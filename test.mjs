@@ -73,6 +73,10 @@ const combined=await report('view=Customers&q=Updated')
 assert.equal(combined.length,1)
 assert.equal(combined[0].n,1)
 assert.equal((await report('view=Customers&segment=none&market=KW')).length,0)
+const merged=[{...contacts[1],email:'main@example.org',linked:['qa@example.org']}]
+await sql`UPDATE icm_catalog SET config=jsonb_set(config,'{profiles}',${JSON.stringify(merged)}::jsonb) WHERE id=1`
+assert.equal((await report('view=Customers&q=Updated'))[0].n,1)
+assert.equal((await report('view=Orders&email=main@example.org')).length,1)
 await sql`UPDATE icm_catalog SET config=jsonb_set(config,'{profiles}','[]'::jsonb) WHERE id=1`
 console.log('Independent customer profiles, filters, privacy and history merge passed')
 const tracking={trackingUrl:'https://example.org/track',action:'fulfillment',id:input.id,version:0,note:'Internal',carrier:'Test',tracking:'123'}

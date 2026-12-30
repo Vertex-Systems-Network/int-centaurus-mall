@@ -1,3 +1,4 @@
+import {guardLanguages} from './regional.mjs'
 import {changed,keypair} from './alerts.mjs'
 import {grant} from './access.mjs'
 import {desk} from './desk.mjs'
@@ -63,6 +64,13 @@ export async function handle(req,env,sql){
  try{cfg=body.config?settings(body.config):null}catch(e){return reply({error:e.message},400)}
  const [prev]=await sql`SELECT config,items FROM icm_catalog WHERE id=1 AND rev=${body.rev}`
  if(!prev)return reply({},409)
+ if(cfg)try{
+ guardLanguages(settings(prev.config).publishing,cfg.publishing)
+ for(const r of body.rows){
+ const lang=r.sourceLang||'en'
+ if(!cfg.publishing.languages.includes(lang)&&!prev.items?.some(v=>v.sku===r.sku&&(v.sourceLang||'en')===lang)&&r.sourceLang)throw Error('Choose an active product language')
+ }
+ }catch(e){return reply({error:e.message},400)}
  if(cfg?.publishing?.alerts){
  if(!env.ICM_VAULT)return reply({error:'Connect private storage for browser alerts.'},400)
  await keypair(env)

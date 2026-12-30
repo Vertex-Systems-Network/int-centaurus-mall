@@ -16,6 +16,7 @@ function fields(p,change,keys,locked=false){
  return keys.map(k=><label key={k}>{names[k]}<input autoComplete="off" type={k==='email'?'email':k==='phone'?'tel':'text'} maxLength={300} readOnly={locked&&k==='email'} required={['name','email'].includes(k)} value={p[k]||''} onChange={e=>change({[k]:e.target.value})}/></label>)
 }
 export function Contact({initial,market,profiles,save,dirty,api,demo}){
+ const [merge,link]=useState('')
  const [p,set]=useState(()=>({market,labels:'',note:'',company:'',...buyer(initial),...profiles.find(x=>x.email===initial?.email)}))
  const [error,warn]=useState(''),[pending,wait]=useState(false)
  const change=x=>{set({...p,...x});dirty(true)}
@@ -25,11 +26,22 @@ export function Contact({initial,market,profiles,save,dirty,api,demo}){
  wait(true);warn('')
  try{
  if(!initial&&(profiles.some(v=>v.email.trim().toLowerCase()===email)||!demo&&(await api('orders',{action:'search',view:'Customers',q:email})).some(v=>v.email===email)))throw Error('This customer already exists. Open the existing profile to edit it.')
- save([...profiles.filter(v=>v.email!==initial?.email),{...p,email,name:p.name.trim()}])
+ const other=profiles.find(x=>x.email===merge)
+ let result={...p,email,name:p.name.trim()}
+ if(other){
+ const addresses=[...p.addresses||[],...(other.address&&other.city?[{address:other.address,city:other.city}]:[]),...other.addresses||[]]
+ if(addresses.length>5)throw Error('Only five additional addresses are supported')
+ if(!confirm('Merge '+merge+' into '+email+'? Order receipts and marketing consent stay separate.'))return
+ result={...result,addresses,linked:[...p.linked||[],merge,...other.linked||[]],note:[p.note,other.note].filter(Boolean).join('\n'),labels:[p.labels,other.labels].filter(Boolean).join(', ')}
+ }
+ save([...profiles.filter(v=>v.email!==initial?.email&&v.email!==merge),result])
  }catch(e){warn(e.message)}finally{wait(false)}
  }
  return <form className="workGrid" onSubmit={submit}><div className="workColumn">
- <section className="box workCard"><h2><UserRound/>Customer details</h2>{fields(p,change,['name','email','phone','company'],!!initial)}<small>The email links this profile to order history. Adding a customer does not subscribe them to marketing.</small></section>
+ <section className="box workCard"><h2><UserRound/>Customer details</h2>
+ {initial&&<details><summary>Merge customer profiles</summary><p>Combine saved profiles and order history in this region. Original receipts and subscriptions stay separate.</p>
+ <UiSelect value={merge} onValueChange={link} items={[{value:'',label:'Choose profile'},...profiles.filter(x=>x.email!==p.email&&x.name&&x.market===p.market).map(x=>({label:x.email,value:x.email}))]}/>
+ {p.linked?.map(v=><p key={v}><bdi>{v}</bdi></p>)}</details>}{fields(p,change,['name','email','phone','company'],!!initial)}<small>The email links this profile to order history. Adding a customer does not subscribe them to marketing.</small></section>
  <section className="box workCard"><h2><Truck/>Default delivery address</h2><label>Country or region<UiSelect items={countriesList} value={p.market} onValueChange={market=>change({market})}/></label>{fields(p,change,['address','city'])}
  {(p.addresses||[]).map((a,i)=><fieldset key={i}><legend>Additional address {i+1}</legend>
  {fields(a,x=>change({addresses:p.addresses.map((v,j)=>j===i?{...v,...x}:v)}),['address','city'])}

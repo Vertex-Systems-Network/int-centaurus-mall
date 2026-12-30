@@ -46,7 +46,19 @@ export async function dispatch({env,hash,person,k,m,r,id,url,items,lines,request
  if(await kv.get('optout/'+hash)||!await kv.get('member/'+hash))return false
  if(r.channel==='Email'&&!smtpOn(env)&&(!env.RESEND_API_KEY||!env.MAIL_FROM)||r.channel==='SMS'&&env.TWILIO_SMS_FROM==='-'||r.channel==='WhatsApp'&&env.TWILIO_WA_FROM==='-')return false
  if(r.channel!=='Email'&&(!person.phone||!person.channels?.includes(r.channel)||!env.TWILIO_ACCOUNT_SID||!env.TWILIO_AUTH_TOKEN||!(r.channel==='SMS'?env.TWILIO_SMS_FROM:env.TWILIO_WA_FROM&&env.TWILIO_WA_TEMPLATE)))return false
- const key='j'+(await sign(env.ADMIN_KEY,id)).slice(0,24),variant=r.ab&&parseInt(key[1],16)%2?'B':'A',subject=variant==='B'?r.ab:r.subject
+ const key='j'+(await sign(env.ADMIN_KEY,id)).slice(0,24)
+ let variant=r.ab&&parseInt(key[1],16)%2?'B':'A',sample=''
+ if(r.ab&&r.autoWinner&&r.channel==='Email'){
+ const prefix='ab/'+(await sign(env.ADMIN_KEY,JSON.stringify([m,k,r.subject,r.ab,r.body]))).slice(0,24)+'/'
+ const chosen=await kv.get('winner/'+prefix)
+ if(chosen)variant=chosen
+ else{
+ const winner=chooseSubject((await kv.list({prefix,limit:1000})).keys)
+ if(winner){variant=winner;await kv.put('winner/'+prefix,winner,{expirationTtl:7776000})}
+ else sample=prefix+key
+ }
+ }
+ const subject=variant==='B'?r.ab:r.subject
  if(await kv.get('touch/'+key))return true
  const code=r.private?'J'+(await sign(env.ADMIN_KEY,'offer/'+id)).slice(0,24).toUpperCase():r.code
  const rec=picks(items||[],m,r,person,lines,k)
@@ -68,7 +80,8 @@ export async function dispatch({env,hash,person,k,m,r,id,url,items,lines,request
  if(first&&!id.startsWith('follow-')){
  await seal(env,'follow/'+hash,{at:Date.now(),due:Date.now()+first.hours*3600000,k,m,url,lines,id:key},604800)
  }
- await seal(env,'touch/'+key,{market:m,flow:k,variant,channel:r.channel,provider,url:dest.href,code:r.percent?code:'',at:Date.now()},7776000)
+ if(sample)await kv.put(sample,'1',{metadata:{variant,at:Date.now(),clicked:false},expirationTtl:7776000})
+ await seal(env,'touch/'+key,{sample,market:m,flow:k,variant,channel:r.channel,provider,url:dest.href,code:r.percent?code:'',at:Date.now()},7776000)
  return true
 }
 export async function insights(sql,env,m,request,cursor){
@@ -91,4 +104,14 @@ export async function insights(sql,env,m,request,cursor){
  }catch{a.unknown++}
  }
  return {people:forecast(rows.filter(x=>x.email)),metrics,cursor:list.list_complete?'':list.cursor,sms:!!(env.TWILIO_SMS_FROM!=='-'&&env.TWILIO_SMS_FROM&&env.TWILIO_ACCOUNT_SID&&env.TWILIO_AUTH_TOKEN),wa:!!(env.TWILIO_WA_FROM!=='-'&&env.TWILIO_WA_FROM&&env.TWILIO_WA_TEMPLATE&&env.TWILIO_ACCOUNT_SID&&env.TWILIO_AUTH_TOKEN)}
+}
+
+export function chooseSubject(sample,now=Date.now()){
+ const mature=sample.filter(x=>x.metadata?.at<=now-86400000)
+ const scores=['A','B'].map(v=>{
+ const sends=mature.filter(x=>x.metadata.variant===v)
+ return sends.length>=100?sends.filter(x=>x.metadata.clicked).length/sends.length:null
+ })
+ if(scores.includes(null)||Math.abs(scores[0]-scores[1])<0.02)return ''
+ return scores[0]>scores[1]?'A':'B'
 }

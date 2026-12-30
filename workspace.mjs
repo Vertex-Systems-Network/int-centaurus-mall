@@ -27,6 +27,7 @@ export async function scheduledRelease(sql,env){
  if(!r)return
  let changed=false,later=false
  for(const row of [...r.items,...r.pub?.docs||[]]){
+ if(row.group&&r.pub?.languages&&!r.pub.languages.includes(row.lang))continue
  if(!row.publishAt||row.status!=='Draft')continue
  if(Date.parse(row.publishAt)>Date.now()){later=true;continue}
  if(row.sku&&!row.group&&(!row.image||!Object.keys(row.prices||{}).length))continue

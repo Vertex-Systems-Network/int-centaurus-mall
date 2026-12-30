@@ -13,13 +13,13 @@ export function publicItems(rows,market,ar){
 const escape=x=>String(x).replace(/[&<>"']/g,v=>'&#'+v.charCodeAt(0)+';')
 export function storefront(url,rows,template,cfg={},preview=false){
  const {name="My store",logo,mark,accent,headline,arabicHeadline,email,privacy,returns,shippingPolicy,facebook,instagram,tiktok,youtube}=cfg
- const pub=cfg.publishing,lang=pub?.languages.includes(url.searchParams.get('lang'))?url.searchParams.get('lang'):url.searchParams.get('lang')==='ar'?'ar':'en'
+ const pub=cfg.publishing,lang=pub?.languages.includes(url.searchParams.get('lang'))?url.searchParams.get('lang'):pub?.defaultLanguage||(url.searchParams.get('lang')==='ar'&&!pub?'ar':'en')
  const published=pub?visible(pub,lang):[]
  const links=published.filter(x=>x.kind==='page').map(x=>[x.title,pathFor(pub,x)])
  if(published.some(x=>x.kind==='post'))links.push(['Blog','/'+pub.paths.post+'?lang='+lang])
  const variants=new Map(published.filter(d=>d.kind==='product').map(d=>[d.sku,d]))
  if(variants.size)rows=rows.map(r=>{const t=variants.get(r.sku);return !t?r:{...r,title:t.title,arabic:t.title,description:t.body,arDescription:t.body,seoTitle:t.seo,arSeoTitle:t.seo,seoDescription:t.summary,arSeoDescription:t.summary}})
- const ar=url.searchParams.get('lang')==='ar', requested=url.searchParams.get('market')
+ const ar=lang==='ar', requested=url.searchParams.get('market')
  const enabled=cfg.activeMarkets??Object.keys(markets)
  const market=enabled.includes(requested)?requested:cfg.defaultMarket||'AE'
  const slug=url.pathname.startsWith('/pages/')?url.pathname.slice(7):null

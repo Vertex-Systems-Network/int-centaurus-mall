@@ -14,7 +14,8 @@ export function Builder({r,edit,k,m,builder=false}){
  <label>Recommend SKU<input value={r.sku} placeholder="Automatic" onChange={e=>edit({sku:e.target.value})}/></label>
  </div>
  <label>Subject B · leave blank for A only<input maxLength={150} value={r.ab} onChange={e=>edit({ab:e.target.value})}/></label>
- <small>Messages split approximately 50/50. Compare variants in Performance. </small>
+ {r.channel==='Email'&&r.ab&&<label className="check"><input type="checkbox" checked={!!r.autoWinner} onChange={e=>edit({autoWinner:e.target.checked})}/>Automatically use the winning subject</label>}
+ {r.autoWinner&&r.ab?<small>After 100 sends per subject aged 24 hours, use the leader for 90 days if click rates differ by at least two percentage points.</small>:<small>Messages split approximately 50/50. Compare variants in Performance. </small>}
  {k==='referral'?<p>Friends only · first order · shareable seven-day code</p>:<label><input type="checkbox" checked={r.private} onChange={e=>edit({private:e.target.checked})}/> Unique code for recipient · 7 days</label>}
  <div className="toolrow"><label>Button text<input maxLength={50} value={r.cta??'Visit store'} onChange={e=>edit({cta:e.target.value})}/></label><label>Button color<input type="color" value={r.color||'#123f2c'} onChange={e=>edit({color:e.target.value})}/></label></div>
  <details><summary>Follow-up if no purchase</summary><label>Second subject · blank disables follow-up<input maxLength={150} value={r.follow} onChange={e=>edit({follow:e.target.value})}/></label><label>Wait hours · 24 to 120<input type="number" min={24} max={120} value={r.delay} onChange={e=>edit({delay:Number(e.target.value)})}/></label><small>Uses the same message and offer. Enable only with permission for additional messages.</small>
