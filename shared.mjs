@@ -19,11 +19,14 @@ export function validate(rows){
  const links=r.gallery??[], tags=r.collections??[]
  if(!Array.isArray(links)||links.length>7||links.some(u=>typeof u!=='string'||u.length>1500||new URL(u).protocol!=='https:')||new Set([r.image,...links]).size!==1+links.length)throw Error('Enter up to seven unique additional HTTPS images.')
  if(!Array.isArray(tags)||tags.length>30||tags.some(t=>typeof t!=='string'||!t.trim()||t.includes(',')||t.length>70)||new Set(tags.map(t=>t.toLowerCase())).size!==tags.length)throw Error('Use unique collection names, up to 70 characters each.')
+ if(r.grams!=null&&(!Number.isInteger(r.grams)||r.grams<0||r.grams>9999999))throw Error('Check product weight')
+ if(r.publishAt&&(!Number.isFinite(Date.parse(r.publishAt))||!r.image||!Object.keys(r.prices||{}).length))throw Error('Scheduled products require a date, media and a market.')
  if(!['Draft','Active','Archived'].includes(r.status))throw Error('Invalid status')
  if(r.image && new URL(r.image).protocol!=='https:')throw Error('Use an HTTPS image URL.')
  if(!r.prices||Object.keys(r.prices).some(m=>!(Object.hasOwn(markets,m))))throw Error('Invalid market')
  if(r.status==='Active'&&(!r.image||!Object.keys(r.prices).length))throw Error('Active items need an image URL and at least one market.')
  for(let [m,p] of Object.entries(r.prices)){
+ if(p&&![p.reserved??0,p.damaged??0].every(n=>Number.isInteger(n)&&n>=0&&n<=9999999))throw Error('Check reserved and damaged units')
  if(!p||!Number.isInteger(p.stock)||p.stock<0||p.stock>9999999)throw Error(id+' · '+m+' stock must be a non-negative whole number.')
  for(let n of [p.price,p.sale].filter(x=>x!==null)){
  if(!Number.isFinite(n)||n<=0||n>=1e9||Number(n.toFixed(digits(m)))!==n)throw Error(id+' · Check '+markets[m]+' price and decimals.')}

@@ -1,3 +1,4 @@
+import {sequence} from './marketing.mjs'
 import {smtp,smtpOn} from './smtp.mjs'
 import {sign,seal,unseal} from './vault.mjs'
 import {markets} from './shared.mjs'
@@ -53,7 +54,7 @@ export async function dispatch({env,hash,person,k,m,r,id,url,items,lines,request
  const link=origin+'/api/integrations/go?id='+key,stop=origin+'/api/integrations/unsubscribe?key='+hash
  const parts={Message:r.body,Offer:r.percent?code+' · '+r.percent+'% off'+(r.min?' · minimum '+r.min+' '+markets[m]:'')+(r.private?' · 7 days':''):'',Recommendations:rec,Button:link}
  const text=r.blocks.map(b=>parts[b]).filter(Boolean).join('\n\n')+'\n\nUnsubscribe · '+stop
- const html='<div style="max-width:560px;margin:auto;padding:24px;background:#faf7ef;color:#143d30;font:16px/1.6 Arial"><h2>'+escape(subject)+'</h2>'+r.blocks.map(b=>b==='Button'?'<p><a style="display:inline-block;background:#123f2c;color:white;padding:12px 20px" href="'+escape(link)+'">Visit store</a></p>':parts[b]?'<p style="white-space:pre-line">'+escape(parts[b])+'</p>':'').join('')+'<a href="'+escape(stop)+'">Unsubscribe</a></div>'
+ const html='<div style="max-width:560px;margin:auto;padding:24px;background:#faf7ef;color:#143d30;font:16px/1.6 Arial"><h2>'+escape(subject)+'</h2>'+r.blocks.map(b=>b==='Button'?'<p><a style="display:inline-block;background:'+(r.color||'#123f2c')+';color:white;padding:12px 20px" href="'+escape(link)+'">'+escape(r.cta||'Visit store')+'</a></p>':parts[b]?'<p style="white-space:pre-line">'+escape(parts[b])+'</p>':'').join('')+'<a href="'+escape(stop)+'">Unsubscribe</a></div>'
  if(r.private&&r.percent)await seal(env,'offer/'+code,{market:m,flow:k,email:person.email,prefix:r.code,percent:r.percent,min:r.min},604800)
  const dest=new URL(url);dest.searchParams.set('utm_campaign',key)
  let provider
@@ -63,8 +64,9 @@ export async function dispatch({env,hash,person,k,m,r,id,url,items,lines,request
  const wa=r.channel==='WhatsApp',sid=env.TWILIO_ACCOUNT_SID
  provider=(await request('https://api.twilio.com/2010-04-01/Accounts/'+sid+'/Messages.json',{method:'POST',headers:{Authorization:'Basic '+btoa(sid+':'+env.TWILIO_AUTH_TOKEN)},body:new URLSearchParams(wa?{From:'whatsapp:'+env.TWILIO_WA_FROM,To:'whatsapp:'+person.phone,ContentSid:env.TWILIO_WA_TEMPLATE,ContentVariables:JSON.stringify({'1':subject,'2':r.body.replace(/\s+/g,' '),'3':parts.Offer||'Visit store','4':link,'5':stop})}:{From:env.TWILIO_SMS_FROM,To:person.phone,Body:subject+'\n'+text})})).sid
  }
- if(r.follow&&!id.startsWith('follow-')){
- await seal(env,'follow/'+hash,{at:Date.now(),due:Date.now()+r.delay*3600000,k,m,url,lines,id:key},604800)
+ const first=sequence(r)[0]
+ if(first&&!id.startsWith('follow-')){
+ await seal(env,'follow/'+hash,{at:Date.now(),due:Date.now()+first.hours*3600000,k,m,url,lines,id:key},604800)
  }
  await seal(env,'touch/'+key,{market:m,flow:k,variant,channel:r.channel,provider,url:dest.href,code:r.percent?code:'',at:Date.now()},7776000)
  return true

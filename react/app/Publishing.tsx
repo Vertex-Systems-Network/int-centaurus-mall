@@ -1,3 +1,4 @@
+import {Schedule} from './Workspace'
 import React,{useState} from 'react'
 import {UiSelect,ImageField} from './runtime'
 import {formatArticle,languages,sourceProduct,pathFor} from '../../publishing.mjs'
@@ -8,7 +9,7 @@ export async function translate(api,d,target){
  const fields=['title','body','summary','seo','category'].filter(k=>d[k])
  const {values}=await api('integrations/translate',{source:d.lang,target,values:fields.map(k=>d[k])})
  if(!values||values.length!==fields.length)throw Error('Translation unavailable')
- const copy={...d,id:crypto.randomUUID(),lang:target,status:'Draft'}
+ const copy={...d,id:crypto.randomUUID(),lang:target,status:'Draft',revisions:[],publishAt:''}
  fields.forEach((k,i)=>copy[k]=values[i])
  return copy
 }
@@ -20,11 +21,14 @@ export async function autoTranslate(api,c,rows,prior,old){
  c.docs.push(await translate(api,d,target))
  }
 }
-export function Publishing({section,c,rows,api,onChange,save}){
- const [doc,set]=useState(null),[term,search]=useState(''),[status,filter]=useState('All'),[language,choose]=useState('All'),[target,to]=useState('ar'),[busy,wait]=useState(false),[error,notice]=useState(''),[preview,show]=useState(false)
+export function Publishing({initial,section,c,rows,api,onChange,save}){
+ const [doc,set]=useState(()=>c.docs.find(x=>x.id===initial)||null),[term,search]=useState(''),[status,filter]=useState('All'),[language,choose]=useState('All'),[target,to]=useState('ar'),[busy,wait]=useState(false),[error,notice]=useState(''),[preview,show]=useState(false)
  const kind=section==='Pages'?'page':section==='Blog'?'post':'product'
  const change=patch=>onChange({...c,...patch})
- const saveDoc=d=>{const docs=[d,...c.docs.filter(x=>x.id!==d.id)];save({...c,docs})}
+ const [original]=useState(()=>c.docs)
+ const saveDoc=d=>{const old=original.find(x=>x.id===d.id)
+ if(old&&(d.title!==old.title||d.body!==old.body))d={...d,revisions:[{body:old.body,title:old.title,at:new Date().toISOString()},...old.revisions||[]].slice(0,5)}
+ const docs=[d,...c.docs.filter(x=>x.id!==d.id)];save({...c,docs})}
  const patch=part=>{const next={...doc,...part};set(next);change({docs:[next,...c.docs.filter(x=>x.id!==doc.id)]})}
  function edit(d){set(d);show(false);notice('')}
  async function createTranslation(d,auto){
@@ -32,7 +36,7 @@ export function Publishing({section,c,rows,api,onChange,save}){
  if(found)return edit(found)
  wait(true);notice('')
  try{
- const next=auto?await translate(api,d,target):{...d,id:crypto.randomUUID(),lang:target,status:'Draft'}
+ const next=auto?await translate(api,d,target):{...d,id:crypto.randomUUID(),lang:target,status:'Draft',revisions:[],publishAt:''}
  edit(next);change({docs:[next,...c.docs]})
  }catch(e){notice(e.message)}finally{wait(false)}
  }
@@ -53,7 +57,7 @@ export function Publishing({section,c,rows,api,onChange,save}){
  }
  const actions=<div className="bar editActions"><button onClick={()=>edit(null)}><ArrowLeft/> List</button><div className="toolrow"><button onClick={()=>show(!preview)}>{preview?'Edit':'Preview'}</button><button className="primary" onClick={()=>saveDoc(doc)}>Save {doc.status==='Draft'?'draft':'& publish'}</button></div></div>
  return <div className="workColumn">{actions}{err}
- {preview?<article dir="auto" className="box workCard storyPreview"><h2>{doc.title}</h2>{doc.image&&<img src={doc.image} alt=""/>}<div dangerouslySetInnerHTML={{__html:formatArticle(doc.body)}}/></article>:
+ {preview?<article dir="auto" className="box workCard storyPreview"><h2 translate="no">{doc.title}</h2>{doc.image&&<img src={doc.image} alt=""/>}<div dangerouslySetInnerHTML={{__html:formatArticle(doc.body)}}/></article>:
  <div className="workGrid"><div className="workColumn">
  <section className="box workCard"><label>Title<input dir="auto" maxLength={180} value={doc.title} onChange={e=>patch({title:e.target.value,...(!doc.slug||doc.slug===slugify(doc.title)?{slug:slugify(e.target.value)}:{})})}/></label>
  <label htmlFor="articleText">Content</label>
@@ -63,14 +67,15 @@ export function Publishing({section,c,rows,api,onChange,save}){
  <small>{doc.body.trim()?doc.body.trim().split(/\s+/).length:0} words · {doc.body.length.toLocaleString()} characters</small>
  {doc.body.includes('[')&&<small>Replace bracketed instructions and review legal wording before publishing.</small>}</section>
  <section className="box workCard"><h2><Globe/>Search engine listing</h2>
- <div className="searchSample"><small>{location.origin+url}</small><strong>{doc.seo||doc.title||'Page title'}</strong><p>{(doc.summary||doc.body).slice(0,160)}</p></div>
+ <div className="searchSample"><small>{location.origin+url}</small><strong translate="no">{doc.seo||doc.title||'Page title'}</strong><p translate="no">{(doc.summary||doc.body).slice(0,160)}</p></div>
  <label>SEO title<input dir="auto" maxLength={180} value={doc.seo||''} onChange={e=>patch({seo:e.target.value})}/></label>
  <label>Search description and excerpt<textarea rows={3} dir="auto" maxLength={500} value={doc.summary||''} onChange={e=>patch({summary:e.target.value})}/></label>
  {kind!=='product'&&<label>Permalink slug<input value={doc.slug} onChange={e=>patch({slug:e.target.value})}/></label>}</section></div>
- <div className="workColumn"><section className="box workCard"><h2>Visibility</h2><label>Status<UiSelect items={['Draft','Published']} value={doc.status} onValueChange={status=>patch({status})}/></label><small>{doc.status==='Published'?'Visible in the store after saving.':'Only your team can see this draft.'}</small></section>
+ <div className="workColumn"><section className="box workCard"><h2>Visibility</h2>{doc.status==='Draft'&&<Schedule value={doc.publishAt} set={publishAt=>patch({publishAt})}/>}<label>Status<UiSelect items={['Draft','Published']} value={doc.status} onValueChange={status=>patch({status})}/></label><small>{doc.status==='Published'?'Visible in the store after saving.':'Only your team can see this draft.'}</small></section>
  {kind!=='product'&&<section className="box workCard"><ImageField label="Cover image" value={doc.image||''} onValueChange={image=>patch({image})}/></section>}
  {kind==='post'&&<section className="box workCard"><h2>Post details</h2>{['author','date','category'].map((k,i)=><label key={k}>{['Author','Display date','Blog category'][i]}<input type={k==='date'?'date':'text'} value={doc[k]||''} onChange={e=>patch({[k]:e.target.value})}/></label>)}</section>}
  <section className="box workCard"><h2><Languages/>Language</h2><strong>{languages[doc.lang]}</strong>{doc.lang==='en'&&<>{select}<button disabled={busy||!doc.title} onClick={()=>createTranslation(doc,true)}>{busy?'Translating…':'Google Translate'}</button><button onClick={()=>createTranslation(doc,false)}>Manual translation</button></>}</section>
+ {!!doc.revisions?.length&&<section className="box workCard"><h2>Revision history</h2>{doc.revisions.map(r=><button key={r.at} onClick={()=>patch({title:r.title,body:r.body,status:'Draft',publishAt:''})}>Restore · {new Date(r.at).toLocaleString()}</button>)}</section>}
  <button className="danger" onClick={()=>{if(confirm('Delete this entry?'))save({...c,docs:c.docs.filter(x=>x.id!==doc.id)})}}><Trash2/> Delete entry</button></div></div>}</div>
 
  }
@@ -82,7 +87,7 @@ export function Publishing({section,c,rows,api,onChange,save}){
  {kind!=='product'&&<button className="primary" onClick={()=>{const id=crypto.randomUUID();edit({id,group:id,title:'',slug:'',body:'',status:'Draft',lang:'en',kind,date:new Date().toISOString().slice(0,10)})}}><Plus/> New {kind}</button>}</div>
  {err}<div className="toolrow"><input type="search" aria-label="Search content" placeholder="Title, category, SKU or slug" value={term} onChange={e=>search(e.target.value)}/><UiSelect items={['All','Draft','Published']} value={status} onValueChange={filter}/><UiSelect items={[{label:'All languages',value:'All'},...choices(c.languages)]} value={language} onValueChange={choose}/></div>
  {kind==='product'&&<>{select}{rows.map(sourceProduct).filter(x=>matches({...x,status:'Published'})).map(x=><div className="bar" key={x.sku}><b>{x.title} · {x.sku}</b><button disabled={busy} onClick={()=>createTranslation(x,true)}>Google Translate</button><button onClick={()=>createTranslation(x,false)}>Manual translation</button></div>)}</>}
- {list.map(d=><div className="bar" key={d.id}><button onClick={()=>edit(d)}><FileText/>{d.title||'Untitled'}</button><small>{languages[d.lang]} · {d.status}</small>{d.status==='Published'&&d.kind!=='product'&&<a href={pathFor(c,d)} target="_blank" rel="noreferrer"><ExternalLink size={16}/> View</a>}</div>)}
+ {list.map(d=><div className="bar" key={d.id}><button onClick={()=>edit(d)}><FileText/>{d.title?<bdi>{d.title}</bdi>:'Untitled'}</button><small>{languages[d.lang]} · {d.status}</small>{d.status==='Published'&&d.kind!=='product'&&<a href={pathFor(c,d)} target="_blank" rel="noreferrer"><ExternalLink size={16}/> View</a>}</div>)}
  {!list.length&&<p>No matching {kind} entries yet.</p>}</section></div>
 }
 export function Alerts({api,c,save}){

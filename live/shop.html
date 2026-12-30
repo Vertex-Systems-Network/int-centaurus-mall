@@ -346,10 +346,11 @@ function startCheckout(){
  function invalidate(){serial++;pending(apply,false);amount.classList.remove("loadingAmount");amount.removeAttribute("aria-busy");current=null;place.disabled=true;amount.textContent=t('Apply code to recalculate.','طبّق الرمز لتحديث المبلغ')}
  async function recalc(){
  invalidate();const seq=serial;pending(apply,true);amount.classList.add('loadingAmount');amount.textContent='';amount.setAttribute('aria-busy','true')
- try{const body={lines:[...cart],market,buyer:{email:form.elements.email.value},code:promo.value},q=await send('quote',body);if(seq!==serial)return
+ try{const body={lines:[...cart],market,buyer:{email:form.elements.email.value,city:form.elements.city.value},code:promo.value},q=await send('quote',body);if(seq!==serial)return
  current={...body,total:q.total};amount.innerHTML=t('Subtotal','المجموع')+' '+money(q.subtotal)+(q.bundle?'<br>'+esc(q.bundle):'')+(q.shippingDeal?'<br>'+esc(q.shippingDeal):'')+'<br>'+t('Delivery','التوصيل')+' '+money(q.shipping)+'<br>'+t('Discount','الخصم')+' −'+money(q.discount)+(q.vatRate?'<br>'+t('VAT','الضريبة')+' '+q.vatRate+'% '+money(q.vat)+(q.vatIncluded?t(' included',' شاملة'):''):'')+'<br><strong>'+t('Total','الإجمالي')+' '+money(q.total)+'</strong>';place.disabled=false
  }catch(e){if(seq===serial)amount.textContent=e.message}finally{if(seq===serial){pending(apply,false);amount.classList.remove('loadingAmount');amount.removeAttribute('aria-busy')}}
  }
+ form.elements.city.addEventListener('change',recalc)
  form.elements.email.addEventListener('change',()=>{if(promo.value)recalc()})
  promo.oninput=invalidate;apply.onclick=recalc;recalc()
  form.onsubmit=async e=>{e.preventDefault();if(!current||place.disabled)return;place.disabled=true;apply.disabled=true;promo.disabled=true;pending(place,true)

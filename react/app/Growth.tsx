@@ -16,11 +16,22 @@ export function Builder({r,edit,k,m,builder=false}){
  <label>Subject B · leave blank for A only<input maxLength={150} value={r.ab} onChange={e=>edit({ab:e.target.value})}/></label>
  <small>Messages split approximately 50/50. Compare variants in Performance. </small>
  {k==='referral'?<p>Friends only · first order · shareable seven-day code</p>:<label><input type="checkbox" checked={r.private} onChange={e=>edit({private:e.target.checked})}/> Unique code for recipient · 7 days</label>}
- <details><summary>Follow-up if no purchase</summary><label>Second subject · blank disables follow-up<input maxLength={150} value={r.follow} onChange={e=>edit({follow:e.target.value})}/></label><label>Wait hours · 24 to 120<input type="number" min={24} max={120} value={r.delay} onChange={e=>edit({delay:Number(e.target.value)})}/></label><small>Uses the same message and offer. Enable only with permission for additional messages.</small></details>
+ <div className="toolrow"><label>Button text<input maxLength={50} value={r.cta??'Visit store'} onChange={e=>edit({cta:e.target.value})}/></label><label>Button color<input type="color" value={r.color||'#123f2c'} onChange={e=>edit({color:e.target.value})}/></label></div>
+ <details><summary>Follow-up if no purchase</summary><label>Second subject · blank disables follow-up<input maxLength={150} value={r.follow} onChange={e=>edit({follow:e.target.value})}/></label><label>Wait hours · 24 to 120<input type="number" min={24} max={120} value={r.delay} onChange={e=>edit({delay:Number(e.target.value)})}/></label><small>Uses the same message and offer. Enable only with permission for additional messages.</small>
+ <p>Each step waits after the previous step and checks clicks on the original message. A purchase stops the sequence.</p>
+ {(r.steps||[]).map((step,i)=>{
+ const update=patch=>edit({steps:r.steps.map((v,j)=>i===j?{...v,...patch}:v)})
+ return <fieldset key={i}><legend>{i+1}</legend>
+ <label>Wait hours · 24 to 120<input type="number" min={24} max={120} value={step.hours} onChange={e=>update({hours:+e.target.value})}/></label>
+ <label>Condition<UiSelect items={['Always','Clicked','No click']} value={step.condition} onValueChange={condition=>update({condition})}/></label>
+ <label>Subject<input maxLength={150} value={step.subject} onChange={e=>update({subject:e.target.value})}/></label>
+ <label>Message<textarea maxLength={2000} value={step.body} onChange={e=>update({body:e.target.value})}/></label>
+ <button type="button" onClick={()=>edit({steps:r.steps.filter((_,j)=>j!==i)})}>Remove step</button></fieldset>})}
+ {(r.steps||[]).length<4&&<button type="button" onClick={()=>edit({steps:[...(r.steps||[]),{hours:48,condition:'No click',subject:r.subject,body:r.body}]})}>Add step</button>}</details>
  <details open={builder||undefined}><summary>Design email · drag blocks to reorder</summary>
- <div className="mailPreview"><h3>{r.subject}</h3>
+ <div className="mailPreview"><h3 translate="no">{r.subject}</h3>
  {r.blocks.map((b,i)=><div key={b} draggable onDragStart={e=>e.dataTransfer.setData('text/plain',b)} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();move(r.blocks.indexOf(e.dataTransfer.getData('text/plain')),i)}}>
- <GripVertical size={16}/><span><b>{b}</b><br/>{({Message:r.body,Offer:r.percent?(r.private?'Personal code':r.code)+' · '+r.percent+'%':'No coupon',Recommendations:r.sku||'Up to three available items',Button:'Visit store'})[b]}</span>
+ <GripVertical size={16}/><span><b>{b}</b><br/><bdi style={b==='Button'?{background:r.color||'#123f2c',padding:6,color:'white'}:{}}>{({Message:r.body,Offer:r.percent?(r.private?'Personal code':r.code)+' · '+r.percent+'%':'No coupon',Recommendations:r.sku||'Up to three available items',Button:r.cta||'Visit store'})[b]}</bdi></span>
  <button type="button" disabled={!i} aria-label={'Move '+b+' up'} onClick={()=>move(i,i-1)}><ArrowUp size={15}/></button>
  <button type="button" disabled={i===3} aria-label={'Move '+b+' down'} onClick={()=>move(i,i+1)}><ArrowDown size={15}/></button></div>)}</div></details>
  </div>

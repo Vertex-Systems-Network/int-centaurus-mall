@@ -1,3 +1,4 @@
+import {deliveryConfig,delivery} from './workspace.mjs'
 import {publishing} from './publishing.mjs'
 import {unseal} from './vault.mjs'
 import {marketing,offers} from './marketing.mjs'
@@ -71,6 +72,7 @@ export function settings(a={}){
  return {credit:!!d.credit,limit,buy,free,code,automatic:!!d.automatic,type:d.type,market:d.market,min:d.min,value:d.value,start,expiry,skus:[...new Set(skus)],minQty,enabled:!!d.enabled}
  })
  if(new Set(out.deals.map(d=>d.code+'-'+d.market)).size!==out.deals.length)throw Error('Duplicate code for this market')
+ out.deliveryRules=deliveryConfig(a.deliveryRules)
  out.publishing=publishing(a.publishing)
  out.marketing=marketing(a.marketing,out.deals)
  return out
@@ -86,7 +88,8 @@ export function quote(input,items,config,desk=false){
  move(p,-n,'Checkout')
  return {sku,title:row.title,variant:row.variant,n,price:p.sale??p.price}
  })
- const subtotal=round(lines.reduce((s,x)=>s+x.price*x.n,0)),shipping=(desk&&input.pos||config.marketing?.[m]?.threshold>0&&subtotal>=config.marketing[m].threshold)?0:config.shipping[m];let code=String(input.code||'').trim().toUpperCase()
+ const zone=delivery(config,input,items,lines)
+ const subtotal=round(lines.reduce((s,x)=>s+x.price*x.n,0)),shipping=(desk&&input.pos||config.marketing?.[m]?.threshold>0&&subtotal>=config.marketing[m].threshold)?0:zone?.fee??config.shipping[m];let code=String(input.code||'').trim().toUpperCase()
  let discount=0
  const today=new Date().toISOString().slice(0,10)
  const manual=!!code
@@ -260,7 +263,7 @@ export async function orders(request,sql,action,env){
  }
  let updated
  const temporary=structuredClone(items)
- try{updated=quote({market:details.market,lines:input.lines,code:input.code},temporary,await offers(sql,settings(await eligible(sql,state,details.market,input.id)),{...input,market:details.market,buyer:details.buyer},input.id,lookup))}
+ try{updated=quote({market:details.market,buyer:details.buyer,lines:input.lines,code:input.code},temporary,await offers(sql,settings(await eligible(sql,state,details.market,input.id)),{...input,market:details.market,buyer:details.buyer},input.id,lookup))}
  catch(err){return result({error:err.message},400)}
  if(input.action==='reprice')return result(updated)
  if(JSON.stringify(input.preview)!==JSON.stringify(updated))return stale()
@@ -287,6 +290,7 @@ export async function orders(request,sql,action,env){
  if(typeof value!=='string'||value.trim().length<2||value.length>300||k==='phone'&&!/^\+?[0-9 -]{7,21}$/.test(value.trim()))return result({error:'Check '+k},400)
  buyer[k]=value.trim()
  }
+ if(buyer.city!==details.buyer.city&&state.config?.deliveryRules?.some(r=>r.market===details.market&&r.city))return result({error:'Review city-based delivery charges before changing the city.'},409)
  const next={...details,buyer,version:input.version+1,history:[...details.history||[],{status:'Delivery details updated',at:new Date().toISOString()}]}
  const saved=await sql`UPDATE icm_orders SET details=${JSON.stringify(next)}::jsonb,updated_at=now() WHERE id::text=${input.id} AND status=${old.status} AND details=${JSON.stringify(details)}::jsonb RETURNING details`
  return saved.length?result(saved[0]):stale()
@@ -335,6 +339,10 @@ export async function orders(request,sql,action,env){
  const terminal=action==='terminal',manual=action==='manual',desk=terminal||manual||action==='deskQuote'||partner,pos=!partner&&desk&&input.pos===true
  let q
  try{q=quote({...input,pos},items,await offers(sql,settings(await eligible(sql,state,input.market)),input,'',lookup),desk)}catch(e){return result({error:e.message},400)}
+ if(action==='manual'||action==='checkout'){
+ const zone=delivery(state.config,input,items,q.lines)
+ if(zone?.block||zone?.limit&&q.total>zone.limit)return result({error:'Cash on delivery is unavailable for this order.'},400)
+ }
  if(action==='quote'||action==='deskQuote'||action==='partnerQuote')return result(q)
  if(input.total!==q.total)return stale()
  const buyer={}

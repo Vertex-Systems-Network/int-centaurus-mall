@@ -30,12 +30,16 @@ export function Contact({initial,market,profiles,save,dirty,api,demo}){
  }
  return <form className="workGrid" onSubmit={submit}><div className="workColumn">
  <section className="box workCard"><h2><UserRound/>Customer details</h2>{fields(p,change,['name','email','phone','company'],!!initial)}<small>The email links this profile to order history. Adding a customer does not subscribe them to marketing.</small></section>
- <section className="box workCard"><h2><Truck/>Default delivery address</h2><label>Country or region<UiSelect items={countriesList} value={p.market} onValueChange={market=>change({market})}/></label>{fields(p,change,['address','city'])}</section></div>
+ <section className="box workCard"><h2><Truck/>Default delivery address</h2><label>Country or region<UiSelect items={countriesList} value={p.market} onValueChange={market=>change({market})}/></label>{fields(p,change,['address','city'])}
+ {(p.addresses||[]).map((a,i)=><fieldset key={i}><legend>Additional address {i+1}</legend>
+ {fields(a,x=>change({addresses:p.addresses.map((v,j)=>j===i?{...v,...x}:v)}),['address','city'])}
+ <button type="button" onClick={()=>change({addresses:p.addresses.filter((_,j)=>i!==j)})}>Remove address</button></fieldset>)}
+ {(p.addresses||[]).length<5&&<button type="button" onClick={()=>change({addresses:[...p.addresses||[],{city:'',address:''}]})}>Add address</button>}</section></div>
  <div className="workColumn"><section className="box workCard"><h2>Internal notes</h2><textarea aria-label="Customer notes" rows={5} maxLength={1000} placeholder="Preferences or delivery instructions" value={p.note} onChange={e=>change({note:e.target.value})}/><label>Customer tags<input placeholder="Wholesale, VIP" maxLength={200} value={p.labels} onChange={e=>change({labels:e.target.value})}/></label></section>{error&&<p role="alert">{error}</p>}<button className="primary" disabled={pending}><Save/>Save customer</button></div></form>
 }
-export function SalesOrder({market,rows,api,b,save,refresh,demo,initial,dirty=()=>{},thumb,profiles=[],active=[market]}){
+export function SalesOrder({market,rows,api,b,save,refresh,demo,initial,dirty=()=>{},thumb,profiles=[],repeatOrder=null,active=[market]}){
  const defaultCountry=profiles.find(p=>p.email===initial?.email)?.market
- const empty=()=>({id:crypto.randomUUID(),market:active.includes(defaultCountry)?defaultCountry:market,lines:[],code:'',note:'',buyer:buyer(initial)})
+ const empty=()=>({id:crypto.randomUUID(),market:repeatOrder?.market||(active.includes(defaultCountry)?defaultCountry:market),lines:repeatOrder?.lines.map(l=>[l.sku,l.n])||[],code:'',note:'',buyer:buyer(initial)})
  const [d,set]=useState(empty),[bill,show]=useState(null),[busy,wait]=useState(false),[error,warn]=useState(''),[q,search]=useState(''),[term,find]=useState(''),[people,list]=useState([]),[looking,lookup]=useState(false)
  const m=d.market,fmt=n=>markets[m]+' '+Number(n).toFixed(digits(m))
  const patch=x=>{set({...d,...x});show(null);warn('');dirty(true)}
@@ -79,6 +83,6 @@ export function SalesOrder({market,rows,api,b,save,refresh,demo,initial,dirty=()
  {error&&<p role="alert">{error}</p>}<div className="bar"><button disabled={busy} onClick={()=>save({drafts:[...drafts,d]})}><Save/>Save draft</button><button className="primary" disabled={busy||demo||!d.lines.length} aria-busy={busy} onClick={run}>{bill?'Place COD order':'Calculate total'}</button></div></section></div>
  <div className="workColumn"><section className="box workCard"><h2><UserRound/>Customer</h2><input type="search" placeholder="Find an existing customer" aria-label="Find an existing customer" value={term} onChange={e=>find(e.target.value)}/>
  {looking?<progress/>:term.trim()&&!people.length?<small>No results. Enter customer details below.</small>:people.map(x=><button className="buyerResult" key={x.buyer.email} onClick={()=>{patch({buyer:buyer(x.buyer)});find('')}}>{x.buyer.name} · {x.buyer.email}</button>)}
- {fields(d.buyer,setBuyer,info.slice(0,3))}</section><section className="box workCard"><h2><Truck/>Delivery</h2><strong>{countries[m]} · {markets[m]}</strong>{fields(d.buyer,setBuyer,info.slice(3))}</section>
+ {fields(d.buyer,setBuyer,info.slice(0,3))}</section><section className="box workCard"><h2><Truck/>Delivery</h2><strong>{countries[m]} · {markets[m]}</strong><div>{profiles.filter(v=>v.market===m&&v.email===d.buyer.email&&v.addresses?.length).map(v=>[v,...v.addresses].map(({city,address},i)=><button key={i} type="button" onClick={()=>setBuyer({city,address})}><bdi>{city} · {address}</bdi></button>))}</div>{fields(d.buyer,setBuyer,info.slice(3))}</section>
  <section className="box workCard"><label>Order notes<textarea rows={3} maxLength={500} value={d.note||''} onChange={e=>patch({note:e.target.value})}/></label></section></div></div></div>
 }

@@ -74,6 +74,7 @@ export async function handle(req,env,sql){
  return old&&next&&JSON.stringify(settings(prev.config).ops[g.kind].find(match))===JSON.stringify(next)
  })
  const [d]=await sql`UPDATE icm_catalog SET config=COALESCE(${cfg?JSON.stringify(cfg):null}::jsonb,config) || CASE WHEN config ? '_connections' THEN jsonb_build_object('_connections',${JSON.stringify(links||{})}::jsonb) ELSE '{}'::jsonb END,items=${JSON.stringify(body.rows)}::jsonb,rev=rev+1,updated_at=now() WHERE id=1 AND rev=${body.rev} AND coalesce(config->'_connections','{}'::jsonb)=${JSON.stringify(prev.config._connections||{})}::jsonb RETURNING rev`
+ if(d&&env.ICM_VAULT&&[...body.rows,...cfg?.publishing?.docs||[]].some(x=>x.publishAt))await env.ICM_VAULT.put('frequent','scheduled',{expirationTtl:172800})
  if(d&&cfg?.publishing?.alerts)await changed(env,prev,cfg,body.rows,new URL(req.url).origin)
  if(d&&prev.config?.publishing?.alerts&&cfg&&!cfg.publishing.alerts)await env.ICM_VAULT?.delete('webpush/batch')
  if(d)await log(sql,user,'Saved catalogue · revision '+d.rev)

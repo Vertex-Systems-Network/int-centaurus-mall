@@ -1,3 +1,4 @@
+import {translateUI} from './locale-runtime'
 import {ArrowUp as Asc,ArrowDown as Desc} from 'lucide-react'
 import {X as IconX} from 'lucide-react'
 import React,{useRef,useState,useEffect,useLayoutEffect,useImperativeHandle,useContext} from 'react'
@@ -68,9 +69,9 @@ export const UiSelect=observer(function UiSelect({items,value,onValueChange,onCh
  const x=list.find(o=>'v:'+o.value===v)
  if(x){onValueChange(x.value);onChange?.(x.value)}
  }}>
- <Select.Trigger className="uiSelect" ref={trigger} {...attrs}><Select.Value placeholder="—"/><ChevronDown size={15}/></Select.Trigger>
+ <Select.Trigger className="uiSelect" ref={trigger} {...attrs} aria-label={translateUI(attrs['aria-label'])}><Select.Value placeholder="—"/><ChevronDown size={15}/></Select.Trigger>
  {target&&<Select.Portal container={target}><Select.Content position="popper" sideOffset={5} collisionPadding={10} className="uiOptions"><Select.Viewport>
- {list.map(x=><Select.Item key={x.value} className="uiOption" value={'v:'+x.value} disabled={x.disabled}><Select.ItemText>{x.flag&&<img src={x.flag} alt=""/>} {labelFor(x)}{['Stock ↑','Price ↑'].includes(x.value)?<Asc size={15} aria-label="Ascending"/>:['Stock ↓','Price ↓'].includes(x.value)?<Desc size={15} aria-label="Descending"/>:null}</Select.ItemText><Select.ItemIndicator><Check size={16}/></Select.ItemIndicator></Select.Item>)}
+ {list.map(x=><Select.Item key={x.value} className="uiOption" value={'v:'+x.value} disabled={x.disabled}><Select.ItemText>{x.flag&&<img src={x.flag} alt=""/>} {translateUI(labelFor(x))}{['Stock ↑','Price ↑'].includes(x.value)?<Asc size={15} aria-label="Ascending"/>:['Stock ↓','Price ↓'].includes(x.value)?<Desc size={15} aria-label="Descending"/>:null}</Select.ItemText><Select.ItemIndicator><Check size={16}/></Select.ItemIndicator></Select.Item>)}
  </Select.Viewport></Select.Content></Select.Portal>}
  </Select.Root>
 })

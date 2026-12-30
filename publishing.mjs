@@ -20,13 +20,16 @@ export function publishing(raw){
  const seen=new Set()
  const docs=c.docs.map(x=>{
  const d={}
- for(const k of ['id','group','kind','slug','lang','title','body','summary','seo','image','status','author','date','sku','category']){
+ for(const k of ['id','group','kind','slug','lang','title','body','summary','seo','image','status','author','date','publishAt','sku','category']){
  const v=x[k]??''
  if(typeof v!=='string'||v.length>(k==='body'?30000:k==='image'?1500:k==='summary'?500:180))throw Error('Check '+k)
  d[k]=v
  }
  if(!safeSlug(d.id)||!safeSlug(d.group)||!safeSlug(d.slug)||!['post','page','product'].includes(d.kind)||!Object.hasOwn(languages,d.lang)||!['Draft','Published'].includes(d.status)||!d.title.trim()||d.image&&!/^https:\/\//i.test(d.image)||d.kind==='product'&&(!d.sku||d.lang==='en'))throw Error('Check title, language, status and permalink.')
- if(d.status==='Published'&&(!d.body.trim()||/\[[^\]]+\]/.test(d.body)&&legal.some(([id])=>id===d.group)))throw Error('Complete the draft and replace bracketed instructions first.')
+ if(d.publishAt&&!Number.isFinite(Date.parse(d.publishAt)))throw Error('Check publishing date')
+ if(d.status!=='Draft')d.publishAt=''
+ d.revisions=(x.revisions||[]).slice(0,5).map(r=>({title:String(r.title).slice(0,180),body:String(r.body).slice(0,30000),at:String(r.at).slice(0,30)}))
+ if((d.publishAt||d.status==='Published')&&(!d.body.trim()||/\[[^\]]+\]/.test(d.body)&&legal.some(([id])=>id===d.group)))throw Error('Complete the draft and replace bracketed instructions first.')
  for(const key of ['id:'+d.id,d.kind+':'+d.lang+':'+(d.kind==='product'?d.sku:d.slug),'group:'+d.group+':'+d.lang]){
  if(seen.has(key))throw Error('Duplicate translation or URL · '+d.title)
  seen.add(key)

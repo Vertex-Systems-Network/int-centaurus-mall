@@ -1,8 +1,9 @@
+import {scheduledRelease} from './workspace.mjs'
 import {pushBatch} from './alerts.mjs'
 import {languages} from './publishing.mjs'
 import {smtp,smtpOn} from './smtp.mjs'
 import {event,dispatch,insights} from './growth.mjs'
-import {message,presets,qualifies} from './marketing.mjs'
+import {message,presets,qualifies,sequence} from './marketing.mjs'
 import {risk,terminal,settle} from './terminal.mjs'
 import {receipt} from './desk.mjs'
 import {requirements} from './addons/providers.mjs'
@@ -283,9 +284,18 @@ async function mailJobs(sql,env){
  const hash=name.slice(7),task=await unseal(env,name)
  if(!task||task.due>Date.now()||await kv.get('cool/'+hash))continue
  const {k,m,at,url,lines,id}=task,r=cfg.marketing?.[m]?.[k],person=await unseal(env,'member/'+hash)
- if(r?.enabled&&r.follow&&person&&cfg.activeMarkets?.includes(m)&&!await kv.get('remind/'+hash)){
+ const index=task.index||0,steps=sequence(r||{}),step=steps[index]
+ if(r?.enabled&&step&&person&&cfg.activeMarkets?.includes(m)&&!await kv.get('remind/'+hash)){
  const [purchase]=await sql`SELECT id FROM icm_orders WHERE lower(trim(details#>>'{buyer,email}'))=${person.email} AND created_at>=${new Date(at-60000).toISOString()}::timestamptz LIMIT 1`
- if(!purchase&&await dispatch({env,hash,person,k,m,r:{...r,subject:r.follow,ab:''},id:'follow-'+id,url,lines,items:cfg.items,request,origin:origin(env)}))await kv.put('cool/'+hash,'1',{expirationTtl:86400})
+ if(!purchase){
+ const clicked=!!await kv.get('clicked/'+id)
+ if((step.condition==='Always'||(step.condition==='Clicked')===clicked)&&await dispatch({env,hash,person,k,m,r:{...r,subject:step.subject,body:step.body||r.body,ab:''},id:'follow-'+id+'-'+index,url,lines,items:cfg.items,request,origin:origin(env)}))await kv.put('cool/'+hash,'1',{expirationTtl:86400})
+ const later=steps[index+1]
+ if(later){
+ await seal(env,name,{...task,index:index+1,due:Date.now()+later.hours*3600000},604800)
+ continue
+ }
+ }
  }
  await kv.delete(name)
  }
@@ -309,6 +319,7 @@ export async function jobs(sql,env){
  env=await serviceEnv(sql,env)
  const kv=env.ICM_VAULT,errors=[]
  async function run(name,fn){try{await fn()}catch{errors.push(name)}}
+ await run('scheduled publishing',()=>scheduledRelease(sql,env))
  await run('browser alerts',()=>pushBatch(env))
  if(!await kv.get('daily/'+new Date().toISOString().slice(0,10)))await run('backup',async()=>{
  await archive(sql,env)
@@ -393,6 +404,21 @@ export async function integration(req,env,sql){
  const user=await identity(req,env,sql)
  if(user?.role!=='Owner')return json({},403)
  env=await serviceEnv(sql,env)
+ if(route==='overview'&&req.method==='GET'){
+ const m=url.searchParams.get('market'),days=Number(url.searchParams.get('days'))
+ if(!Object.hasOwn(markets,m)||![7,30,90].includes(days))return json({},400)
+ const [r]=await sql`WITH period AS (SELECT status,created_at>=now()-make_interval(days=>${days}) AS recent,(details->>'total')::numeric AS total FROM icm_orders WHERE details->>'market'=${m} AND created_at>=now()-make_interval(days=>${2*days})) SELECT count(*) FILTER(WHERE recent)::int AS orders,count(*) FILTER(WHERE NOT recent)::int AS prevorders,coalesce(sum(total) FILTER(WHERE recent AND status='Delivered'),0) AS sales,coalesce(sum(total) FILTER(WHERE NOT recent AND status='Delivered'),0) AS prevsales FROM period`
+ return json(r)
+ }
+ if(route==='recovery'&&req.method==='GET'){
+ const list=await kv.list({prefix:'remind/',limit:20,...(url.searchParams.get('cursor')?{cursor:url.searchParams.get('cursor')}:{})})
+ const entries=[]
+ for(const {name} of list.keys){
+ const t=await unseal(env,name)
+ if(t)entries.push({stage:t.stage||'checkout',at:t.at,market:t.market,lines:t.lines})
+ }
+ return json({entries,cursor:list.list_complete?'':list.cursor})
+ }
  if(route==='alerts'&&req.method==='GET')return json({result:await unseal(env,'webpush/result'),queued:!!await kv.get('webpush/batch')})
  if(route==='translate'&&req.method==='POST'){
  if(!env.TRANSLATE_API_KEY)return json({error:'Enable Google Translate and save its API key in Marketplace.'},409)

@@ -28,6 +28,13 @@ export function plan(input={},m){
  for(const [k,[label,code,percent,hours,subject,body]] of Object.entries(presets)){
  const r=input[k]||{},p=out[k]={enabled:r.enabled===true,code:String(r.code??code).trim().toUpperCase(),percent:Number(r.percent??percent),hours:Number(r.hours??hours),subject:String(r.subject??subject).trim(),body:String(r.body??body).trim(),min:Number(r.min??0)}
  Object.assign(p,{follow:String(r.follow||'').trim(),delay:Number(r.delay??48),private:k==='referral'||(r.private??['cart','checkout','birthday','anniversary'].includes(k))===true,ab:String(r.ab||'').trim(),channel:r.channel||'Email',orders:Number(r.orders||0),spend:Number(r.spend||0),budget:Number(r.budget||0),sku:String(r.sku||''),blocks:r.blocks??['Message','Offer','Recommendations','Button']})
+ p.cta=String(r.cta||'Visit store').trim()||'Visit store'
+ p.color=r.color||'#123f2c'
+ if(p.cta.length>50||!/^#[a-f0-9]{6}$/i.test(p.color)||!Array.isArray(r.steps??[])||r.steps?.length>4)throw Error('Check email design and steps')
+ p.steps=(r.steps??[]).map(({hours,condition,subject,body})=>{
+ if(!Number.isInteger(hours)||hours<24||hours>120||!['Always','Clicked','No click'].includes(condition)||typeof subject!=='string'||!subject.trim()||subject.length>150||/[\r\n]/.test(subject)||typeof body!=='string'||body.length>2000)throw Error('Check follow-up message')
+ return {hours,condition,subject,body}
+ })
  if(['cart','checkout'].includes(k)&&p.channel!=='Email'||p.follow.length>150||/[\r\n]/.test(p.follow)||!Number.isInteger(p.delay)||p.delay<24||p.delay>120||!['Email','SMS','WhatsApp'].includes(p.channel)||p.ab.length>150||/[\r\n]/.test(p.ab)||![p.orders,p.spend,p.budget].every(v=>Number.isFinite(v)&&v>=0)||!Number.isInteger(p.orders)||p.sku.length>64||!Array.isArray(p.blocks)||[...p.blocks].sort().join()!=='Button,Message,Offer,Recommendations')throw Error('Check workflow · '+label)
  if(!Number.isInteger(p.hours)||p.hours<1||p.hours>(['checkout','cart'].includes(k)?72:8760)||!Number.isFinite(p.min)||p.min<0||p.min>999999||!Number.isInteger(p.percent)||p.percent<0||p.percent>100||p.percent&&!/^[A-Z0-9_-]{2,24}$/.test(p.code)||!p.subject||/[\r\n]/.test(p.subject)||p.subject.length>150||!p.body||p.body.length>2000)throw Error('Check marketing settings · '+label)
  }
@@ -73,4 +80,8 @@ export async function offers(sql,cfg,input,id='',lookup){
 }
 export function campaignLibrary(active){
  return active.flatMap(m=>Object.entries(presets).map(([key,[name]])=>({market:m,slug:'icm-'+m.toLowerCase()+'-'+key,name,source:'Email',enabled:false})))
+}
+
+export function sequence(r={}){
+ return [...(r.follow?[{hours:r.delay,condition:'Always',subject:r.follow}]:[]),...(r.steps||[])]
 }

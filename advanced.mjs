@@ -28,6 +28,7 @@ export function advancedConfig(a){
  if(!list(profiles,2000)||profiles.some(p=>!text(p.email,300)||!p.email.includes('@')||!text(p.note,1000)||!text(p.labels,200)))throw Error('Invalid customer profile')
  if(new Set(profiles.map(p=>p.email.trim().toLowerCase())).size!==profiles.length)throw Error('A customer with this email already exists.')
  for(const p of profiles)if(p.name!==undefined){
+ if(!list(p.addresses??[],5)||p.addresses?.some(a=>!a||!['address','city'].every(k=>text(a[k],300)&&a[k].trim())))throw Error('Check additional addresses')
  if(!['name','address','city','phone','company'].every(k=>text(p[k]??'',300))||!p.name.trim()||!/^\S+@\S+\.\S+$/.test(p.email)||!['AE','SA','KW','QA','BH','OM'].includes(p.market)||p.phone&&!/^\+?[0-9 -]{7,21}$/.test(p.phone))throw Error('Check customer name, email, market and phone.')
  }
  const days=a.followDays??30

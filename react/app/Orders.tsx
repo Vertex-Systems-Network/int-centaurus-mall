@@ -24,12 +24,24 @@ function focus(o:any){
  invoice.value=false;current.value=o;error.value='';saved.value=false
  for(const k of Object.keys(form))form[k]=o?.details[k]||''
 }
+const batch=ref<string[]>([])
+async function shipBatch(){
+ const ids=[...batch.value]
+ if(!ids.length||saving.value||!confirm(tr('Mark selected orders as shipped?','هل تريد شحن الطلبات المحددة؟')+' ('+ids.length+')'))return
+ saving.value='batch'
+ const failed=[]
+ try{
+ for(const id of ids)try{await props.api('orders',{id,status:'Shipped'})}catch{failed.push(id.slice(0,8))}
+ await search(offset.value,false)
+ if(failed.length)error.value=tr('Could not ship','تعذر الشحن')+' '+failed.join(', ')
+ }finally{saving.value=''}
+}
 const invoice=ref(false)
 const payment=ref(''),tracking=ref(''),from=ref(''),to=ref('')
 const segment=ref(''),filters=ref<any>({})
 async function search(start=0,fresh=true){
  if(loading.value)return
- loading.value=true;error.value=''
+ batch.value=[];loading.value=true;error.value=''
  if(fresh)filters.value={payment:customers.value?'':payment.value,tracking:customers.value?'':tracking.value,from:from.value,to:to.value,action:'search',segment:segment.value,view:customers.value?'Customers':'Orders',q:q.value,status:status.value,market:market.value,email:email.value}
  try{
  const list=await props.api('orders',{...filters.value,offset:start})
@@ -69,7 +81,7 @@ return function draw() {
   } = props;
   return <>{error.value ? <div role="alert" className={classes("error")}>{l(error.value)}</div> : null}{current.value ? <React.Fragment><div className={classes("bar noPrint")}><button disabled={!!saving.value} onClick={($event: any) => {
           back($event);
-        }}><IconBack size={16} aria-hidden="true"/> {l(page)}</button><button onClick={($event: any) => {
+        }}><IconBack size={16} aria-hidden="true"/> {l(page)}</button>{props.role==='Owner'&&<button onClick={()=>props.duplicate(current.value.details)}>{tr('Duplicate order','نسخ الطلب')}</button>}<button onClick={($event: any) => {
           invoice.value=false;setTimeout(printOrder,60);
         }}>{tr('Print packing slip', 'طباعة إيصال الشحن')}</button><button onClick={()=>{invoice.value=true;setTimeout(printOrder,60)}}>{tr('Print invoice','طباعة الفاتورة')}</button></div><div className={classes("split slip")}><section className={classes("box")}><h2>{props.cfg.name} · {invoice.value?(current.value.details.payment?'Card invoice':'COD invoice'):'Packing slip'}</h2><small>{current.value.id}</small><br/><small>{l(current.value.status)} · {new Date(current.value.created_at).toLocaleString()}</small><h2>#{current.value.id.slice(0, 8)}</h2>{each(current.value.details.lines, x => <div className={classes("line")}>{x.title} · {x.sku} × {x.n}<b>{money(x.n * x.price, current.value.details.market)}</b></div>)}{each(['subtotal', 'shipping', 'discount'], k => <div className={classes("line")}>{l(k[0].toUpperCase() + k.slice(1))}{k === 'discount' ? current.value.details.code : ''}<b>{money(current.value.details[k], current.value.details.market)}</b></div>)} {current.value.details.vatRate?<p>VAT {current.value.details.vatRate}% · {money(current.value.details.vat,current.value.details.market)} {current.value.details.vatIncluded?'included':''} · {current.value.details.taxNumber}</p>:null}
  {invoice.value?<p style={{whiteSpace:'pre-wrap'}}>{props.cfg.business.invoice}</p>:null}<h2>{current.value.details.payment?.state||'COD'} · {money(current.value.details.total, current.value.details.market)}</h2><div className={classes("row noPrint")} style={Object.assign({}, {
@@ -125,9 +137,10 @@ return function draw() {
           status.value = $event;
         }} /> : null}{!customers.value&&<><UiSelect aria-label="Payment" value={payment.value} items={[{value:'',label:tr('All payments','كل المدفوعات')},{value:'pos',label:tr('Cash POS','نقطة البيع')},{value:'cod',label:tr('Cash on delivery','الدفع عند الاستلام')},{value:'paid',label:tr('Card paid','دفع بالبطاقة')},{value:'pending',label:tr('Card pending','بانتظار الدفع')},{value:'refund',label:tr('Refund recorded','استرداد مسجل')}]} onValueChange={v=>payment.value=v}/><UiSelect aria-label="Tracking" value={tracking.value} items={[{value:'',label:tr('All tracking','كل الشحنات')},{value:'yes',label:tr('Has tracking','لديه تتبع')},{value:'no',label:tr('No tracking','بدون تتبع')}]} onValueChange={v=>tracking.value=v}/></>}<label>{customers.value?'Last order from':'Ordered from'}<input type="date" max={to.value||undefined} value={from.value} onChange={e=>from.value=e.target.value}/></label><label>Through<input type="date" min={from.value||undefined} value={to.value} onChange={e=>to.value=e.target.value}/></label><button type="button" onClick={()=>{payment.value=tracking.value=from.value=to.value=segment.value=q.value=market.value=status.value='';search()}}>Clear</button><button aria-busy={loading.value} disabled={loading.value} className={classes("primary")}>{tr('Search', 'بحث')}</button></form>{loading.value ? <div className={classes("bones")}>{each(5, n => <i className={classes("sk-field")} />)}</div> : <React.Fragment>{!rows.value.length ? <p className={classes("empty")}>{tr('No matching records', 'لا توجد نتائج')}</p> : <React.Fragment>{customers.value ? <React.Fragment>{each(rows.value, c => <button className={classes("line")} onClick={($event: any) => {
               historyFor(c.email);
-            }}><span>{c.buyer.name} · {c.email}<p>{c.buyer.phone} {c.last_order?' · '+new Date(c.last_order).toLocaleDateString():tr('No orders yet','بدون طلبات')}</p></span><b>{c.n} {l('Orders')} <IconNext size={16} aria-hidden="true"/></b></button>)}</React.Fragment> : <React.Fragment>{each(rows.value, o => <button className={classes("line")} onClick={($event: any) => {
+            }}><span><bdi>{c.buyer.name}</bdi> · {c.email}<p>{c.buyer.phone} {c.last_order?' · '+new Date(c.last_order).toLocaleDateString():tr('No orders yet','بدون طلبات')}</p></span><b>{c.n} {l('Orders')} <IconNext size={16} aria-hidden="true"/></b></button>)}</React.Fragment> : <React.Fragment>{!!batch.value.length&&<button disabled={!!saving.value} aria-busy={!!saving.value} onClick={shipBatch}>{tr('Mark shipped','تحديد كمشحون')} ({batch.value.length})</button>}
+ {each(rows.value, o => <div style={{display:'flex',alignItems:'center',gap:8}}>{props.role==='Owner'&&o.status==='Confirmed'&&!o.details.service&&!o.details.lines?.some(x=>x.shipped)&&<input type="checkbox" style={{width:18}} disabled={!!saving.value} aria-label={tr('Select order','تحديد الطلب')+' '+o.id} checked={batch.value.includes(o.id)} onChange={e=>batch.value=e.target.checked?[...batch.value,o.id]:batch.value.filter(v=>v!==o.id)}/>}<button disabled={!!saving.value} style={{flex:1,minWidth:0}} className={classes("line")} onClick={($event: any) => {
               focus(o);
-            }}><span>#{o.id.slice(0, 8)} · {o.details.buyer.name} {o.details.pos?' · POS':o.details.company?' · '+o.details.company:''}{o.details.service&&' · '+o.details.service.state}{o.details.flags?.length&&!o.details.reviewed?' · Review':''}<p>{new Date(o.created_at).toLocaleString()}</p></span><span className={classes("chip")}>{l(o.status)}</span><b>{money(o.details.total, o.details.market)}</b></button>)}</React.Fragment>}<div className={classes("bar")}><p>{offset.value + 1}–{offset.value + rows.value.length} / {total.value}</p><div className={classes("row")}><button disabled={!offset.value} onClick={($event: any) => {
+            }}><span>#{o.id.slice(0, 8)} · <bdi>{o.details.buyer.name}</bdi> {o.details.pos?' · POS':o.details.company?' · '+o.details.company:''}{o.details.service&&' · '+o.details.service.state}{o.details.flags?.length&&!o.details.reviewed?' · Review':''}<p>{new Date(o.created_at).toLocaleString()}</p></span><span className={classes("chip")}>{l(o.status)}</span><b>{money(o.details.total, o.details.market)}</b></button></div>)}</React.Fragment>}<div className={classes("bar")}><p>{offset.value + 1}–{offset.value + rows.value.length} / {total.value}</p><div className={classes("row")}><button disabled={!offset.value} onClick={($event: any) => {
                 search(offset.value - 50, false);
               }}>{l('Previous')}</button><button disabled={offset.value + rows.value.length >= total.value} onClick={($event: any) => {
                 search(offset.value + 50, false);
