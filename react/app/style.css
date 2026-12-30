@@ -193,3 +193,9 @@ main .orderFilters>.uiSelect{width:100%}
 .ops .sectionTabs{justify-content:flex-start}
 .ops .chip{white-space:normal}
 @media print{body:has(.ops) :is(header,aside,.sectionTabs,.noPrint,main>.bar){display:none!important}body:has(.ops) main{margin:0;padding:0}}
+
+.flowPath,.mailPreview>div{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.flowPath strong{background:#f3f6ef;color:#144734;padding:10px 14px;border-radius:8px;font-size:13px}
+.mailPreview{background:#fcf8ef;padding:16px;max-width:640px;margin:16px auto;border-radius:12px;color:#163d30}
+.mailPreview>div{background:white;padding:12px;margin:8px 0;border:1px solid #e1dfd7;border-radius:8px;cursor:grab}
+.mailPreview span{flex:1;min-width:110px;white-space:pre-wrap;overflow-wrap:anywhere}

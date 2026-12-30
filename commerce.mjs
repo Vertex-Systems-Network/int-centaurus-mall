@@ -1,3 +1,4 @@
+import {unseal} from './vault.mjs'
 import {marketing,offers} from './marketing.mjs'
 import {policies,bundleSaving,signals,screenOrder} from './operations.mjs'
 import {business,taxes,reward,eligible,costed} from './business.mjs'
@@ -144,7 +145,8 @@ export function quote(input,items,config,desk=false){
  discount=round(discount+shippingOff)
  return taxes({market:m,lines,subtotal,shipping,code,discount,bundle,shippingDeal,shippingOff,applied:null,total:round(subtotal+shipping-discount)},config)
 }
-export async function orders(request,sql,action){
+export async function orders(request,sql,action,env){
+ const lookup=code=>env?.ICM_VAULT?unseal(env,'offer/'+code):null
  const result=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'no-store'}})
  let input
  if(request.method==='POST'){
@@ -250,7 +252,7 @@ export async function orders(request,sql,action){
  }
  let updated
  const temporary=structuredClone(items)
- try{updated=quote({market:details.market,lines:input.lines,code:input.code},temporary,await offers(sql,settings(await eligible(sql,state,details.market,input.id)),{...input,market:details.market,buyer:details.buyer},input.id))}
+ try{updated=quote({market:details.market,lines:input.lines,code:input.code},temporary,await offers(sql,settings(await eligible(sql,state,details.market,input.id)),{...input,market:details.market,buyer:details.buyer},input.id,lookup))}
  catch(err){return result({error:err.message},400)}
  if(input.action==='reprice')return result(updated)
  if(JSON.stringify(input.preview)!==JSON.stringify(updated))return stale()
@@ -324,7 +326,7 @@ export async function orders(request,sql,action){
  if(partner&&(input.grantRev!==rev||!input.company))return stale()
  const terminal=action==='terminal',manual=action==='manual',desk=terminal||manual||action==='deskQuote'||partner,pos=!partner&&desk&&input.pos===true
  let q
- try{q=quote({...input,pos},items,await offers(sql,settings(await eligible(sql,state,input.market)),input),desk)}catch(e){return result({error:e.message},400)}
+ try{q=quote({...input,pos},items,await offers(sql,settings(await eligible(sql,state,input.market)),input,'',lookup),desk)}catch(e){return result({error:e.message},400)}
  if(action==='quote'||action==='deskQuote'||action==='partnerQuote')return result(q)
  if(input.total!==q.total)return stale()
  const buyer={}
@@ -336,7 +338,8 @@ export async function orders(request,sql,action){
  if(!/^\+?[0-9 -]{7,21}$/.test(buyer.phone)||!/^\S+@\S+\.\S+$/.test(buyer.email)||!/^([0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i.test(input.id))return result({error:'Check contact details.'},400)
  const campaign=state.config?.campaigns?.find(c=>c.enabled&&c.slug===input.campaign&&c.market===q.market)?.slug||''
  if(pos&&!terminal&&(!Number.isFinite(input.cash)||input.cash<q.total||input.cash>1e9))return result({error:'Check cash tendered'},400)
- const info={...costed(q,items,state.config||{}),buyer,campaign,manual,...(action==='online'?{payment:{state:'pending'}}:{}),...(terminal?{pos:{reader:input.reader},payment:{terminal:true,state:'pending',intent:input.intent}}:pos?{pos:{cash:input.cash,change:Number((input.cash-q.total).toFixed(digits(q.market)))}}:{})}
+ const touch=typeof input.campaign==='string'&&/^j[a-f0-9]{24}$/.test(input.campaign)&&env?.ICM_VAULT?await unseal(env,'touch/'+input.campaign):null
+ const info={...(touch?.market===q.market?{journey:input.campaign}:{}),...costed(q,items,state.config||{}),buyer,campaign,manual,...(action==='online'?{payment:{state:'pending'}}:{}),...(terminal?{pos:{reader:input.reader},payment:{terminal:true,state:'pending',intent:input.intent}}:pos?{pos:{cash:input.cash,change:Number((input.cash-q.total).toFixed(digits(q.market)))}}:{})}
  info.flags=pos?[]:await screenOrder(sql,buyer,q)
  info.work=signals(info,'Order created',state.config)
  if(pos&&!terminal)info.work=signals(info,'Delivered',state.config)

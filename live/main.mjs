@@ -48,7 +48,7 @@ export default {async fetch(request,env){
  if(['/api/grant','/api/launcher','/api/desk','/api/deskQuote','/api/manual','/api/catalog','/api/orders','/api/team','/api/drive'].includes(pathname))return await handle(request,env,sql)
  if(['/api/quote','/api/checkout'].includes(pathname)){
  if(request.headers.get('origin')!==url.origin||!request.headers.get('content-type')?.startsWith('application/json'))return Response.json({},{status:403})
- const response=await orders(request,sql,pathname.slice(5))
+ const response=await orders(request,sql,pathname.slice(5),env)
  if(pathname!=='/api/checkout'||!response.ok)return response
  const d=await response.json()
  return Response.json({...d,receipt:await receipt(env,d.id)},{headers:{'Cache-Control':'no-store'}})

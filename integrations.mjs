@@ -1,3 +1,4 @@
+import {event,dispatch,insights} from './growth.mjs'
 import {message,presets,qualifies} from './marketing.mjs'
 import {risk,terminal,settle} from './terminal.mjs'
 import {receipt} from './desk.mjs'
@@ -36,7 +37,7 @@ async function pay(req,sql,env){
  if(!ready(env,'payments'))return json({},404)
  const input=await req.clone().json()
  if(!['AE','SA','QA'].includes(input.market)||!(input.total>0))return json({error:'Choose cash on delivery for this currency or total.'},400)
- const response=await orders(req,sql,'online')
+ const response=await orders(req,sql,'online',env)
  if(!response.ok)return response
  const id=(await response.json()).id
  const [o]=await sql`SELECT * FROM icm_orders WHERE id=${id}::uuid`
@@ -145,14 +146,32 @@ async function orderTask(env,sql,input){
 }
 export const flags=env=>({visitors:env.links?.visitors?.enabled&&env.ICM_VAULT?env.links.visitors.events||[]:null,online:ready(env,'payments'),reminders:ready(env,'mail')&&!!env.ICM_VAULT})
 const emailKey=(env,email)=>sign(env.ADMIN_KEY,'subscription:'+email.toLowerCase().trim())
-async function subscribe(env,input){
+async function subscribe(env,input,sql){
  const email=String(input.email||'').trim().toLowerCase()
  if(!/^\S+@\S+\.\S+$/.test(email)||email.length>254||!input.consent)throw Error('Use a verified consent record')
  const hash=await emailKey(env,email)
  if(await env.ICM_VAULT.get('optout/'+hash))throw Error('Recipient opted out')
- if(await unseal(env,'member/'+hash))return {message:'Already subscribed'}
+ const old=await unseal(env,'member/'+hash)
+ if(old&&!input.profile)return {message:'Already subscribed'}
+ const profile={}
+ if(input.profile){
+ if(!Object.hasOwn(markets,input.market))throw Error('Select a market')
+ if(input.birthday&&(!/^\d\d-\d\d$/.test(input.birthday)||!Number.isFinite(Date.parse('2000-'+input.birthday))||new Date('2000-'+input.birthday).toISOString().slice(5,10)!==input.birthday))throw Error('Use MM-DD')
+ profile.birthday=input.birthday||''
+ if(input.watch){
+ const [row]=await sql`SELECT items FROM icm_catalog WHERE id=1`
+ const item=row.items.find(x=>x.sku===input.watch&&x.status==='Active'),p=item?.prices[input.market]
+ if(!p)throw Error('Check watch SKU')
+ Object.assign(profile,{watch:input.watch,watchAt:Date.now(),stock:p.stock,price:p.sale??p.price})
+ }
+ profile.channels=['SMS','WhatsApp'].filter(k=>input[k]===true)
+ if(profile.channels.length){
+ if(!/^\+[1-9]\d{7,14}$/.test(input.phone))throw Error('Enter international phone with +')
+ profile.phone=input.phone
+ }
+ }
  await env.ICM_VAULT.put('frequent','mail',{expirationTtl:86400})
- await seal(env,'member/'+hash,{email,market:input.market,proof:String(input.consent).slice(0,300),at:Date.now()},31536000)
+ await seal(env,'member/'+hash,{email,market:input.market,...profile,proof:String(input.consent).slice(0,300),at:old?.at||Date.now()},31536000)
  return {message:'Consent recorded for one year'}
 }
 async function reminder(req,env){
@@ -191,18 +210,28 @@ async function lifecycle(sql,env,cfg){
  for(const {name} of list.keys){
  const hash=name.slice(7),person=await unseal(env,name)
  if(!person||await kv.get('cool/'+hash)||await kv.get('remind/'+hash))continue
- const [last]=await sql`SELECT id,created_at,status,details->>'market' AS market,count(*) over()::int AS n FROM icm_orders WHERE lower(trim(details#>>'{buyer,email}'))=${person.email} AND status<>'Cancelled' ORDER BY created_at DESC LIMIT 1`
+ const [last]=await sql`SELECT id,created_at,status,details->'lines' AS lines,to_char(min(created_at) over(),'YYYY-MM-DD') AS first,sum((details->>'total')::numeric) over(partition by details->>'market') AS spent,details->>'market' AS market,count(*) over()::int AS n FROM icm_orders WHERE lower(trim(details#>>'{buyer,email}'))=${person.email} AND status<>'Cancelled' ORDER BY created_at DESC LIMIT 1`
  const m=last?.market||person.market,p=cfg.marketing?.[m]
- if(!p||!cfg.activeMarkets.includes(m)||last&&last.status!=='Delivered')continue
- const age=(Date.now()-(last?Date.parse(last.created_at):person.at))/3600000
- const keys=last?['winback','vip','repeat','refill','review']:['welcome']
- for(const k of keys){
+ if(!p||!cfg.activeMarkets.includes(m))continue
+ for(const k of Object.keys(presets)){
+ if(['cart','checkout'].includes(k))continue
  const r=p[k]
- if(!r?.enabled||!qualifies(k,last?.n||0)||age<r.hours||age>r.hours+72)continue
- const id='flow-'+hash+'-'+k+'-'+(last?.id||person.at)
+ if(!r?.enabled||!qualifies(k,last?.n||0)||(last?.n||0)<r.orders||Number(last?.spent||0)<r.spend)continue
+ if(['stock','drop'].includes(k)&&person.market!==m)continue
+ const trigger=event(k,person,last,cfg,m)
+ if(!trigger)continue
+ const age=(Date.now()-trigger[1])/3600000
+ if(!['stock','drop'].includes(k)&&(age<r.hours||age>r.hours+72))continue
+ if(['stock','drop'].includes(k)){
+ const observed='seen/'+hash+'/'+k+'/'+trigger[0]
+ const since=await kv.get(observed)
+ if(!since){await kv.put(observed,String(Date.now()),{expirationTtl:31536000});continue}
+ if(Date.now()-Number(since)<r.hours*3600000)continue
+ }
+ const id='flow-'+hash+'-'+k+'-'+trigger[0]
  if(await kv.get(id))continue
- await send(env,hash,r.subject,message(r,m,origin(env)+'/?market='+m),id)
- await kv.put(id,'1',{expirationTtl:604800})
+ if(!await dispatch({env,hash,person,k,m,r,id,url:origin(env)+'/?market='+m,items:cfg.items,lines:last?.lines,request,origin:origin(env)}))continue
+  await kv.put(id,'1',{expirationTtl:31536000})
  await kv.put('cool/'+hash,'1',{expirationTtl:86400})
  break
  }
@@ -214,7 +243,7 @@ async function lifecycle(sql,env,cfg){
 }
 async function mailJobs(sql,env){
  const kv=env.ICM_VAULT
- const [{cfg}={}]=await sql`SELECT jsonb_build_object('marketing',config->'marketing','activeMarkets',config->'activeMarkets') AS cfg FROM icm_catalog WHERE id=1`
+ const [{cfg}={}]=await sql`SELECT jsonb_build_object('items',items,'marketing',config->'marketing','activeMarkets',config->'activeMarkets') AS cfg FROM icm_catalog WHERE id=1`
  const cursor=await kv.get('bagCursor'),batch=await kv.list({prefix:'remind/',limit:6,...(cursor?{cursor}:{})})
  for(const {name} of batch.keys){
  const task=await unseal(env,name),hash=name.slice(7)
@@ -229,7 +258,13 @@ async function mailJobs(sql,env){
  const id=crypto.randomUUID()
  if(task.lines?.length)await seal(env,'resume/'+id,{market:task.market,lines:task.lines},604800)
  const url=origin(env)+'/?market='+task.market+(task.lines?.length?'#resume='+id:'')
- await send(env,hash,r?.subject||'Your saved bag',r?message(r,task.market,url):'Resume shopping within seven days · '+url,'bag-'+hash+'-'+task.at)
+ if(r){
+ if(r.spend||r.orders){
+ const [audience]=await sql`SELECT count(*)::int AS n,coalesce(sum((details->>'total')::numeric) FILTER(WHERE details->>'market'=${task.market}),0) AS spend FROM icm_orders WHERE status<>'Cancelled' AND lower(trim(details#>>'{buyer,email}'))=${recipient.email}`
+ if(audience.n<r.orders||Number(audience.spend)<r.spend){await kv.delete(name);continue}
+ }
+ if(!await dispatch({env,hash,person:recipient,k:stage,m:task.market,r,id:'bag-'+hash+'-'+task.at,url,items:cfg.items,lines:task.lines,request,origin:origin(env)}))continue
+ }else await send(env,hash,'Your saved bag','Resume shopping within seven days · '+url,'bag-'+hash+'-'+task.at)
  await kv.put('cool/'+hash,'1',{expirationTtl:86400})
  }
  }
@@ -237,7 +272,24 @@ async function mailJobs(sql,env){
  }
  if(batch.cursor&&!batch.list_complete)await kv.put('bagCursor',batch.cursor,{expirationTtl:86400})
  else if(cursor)await kv.delete('bagCursor')
- if(cfg)await lifecycle(sql,env,cfg)
+ if(cfg){
+ const next=await kv.get('followCursor')
+ const batch2=await kv.list({prefix:'follow/',limit:4,...(next?{cursor:next}:{})})
+ for(const {name} of batch2.keys){
+ const hash=name.slice(7),task=await unseal(env,name)
+ if(!task||task.due>Date.now()||await kv.get('cool/'+hash))continue
+ const {k,m,at,url,lines,id}=task,r=cfg.marketing?.[m]?.[k],person=await unseal(env,'member/'+hash)
+ if(r?.enabled&&r.follow&&person&&cfg.activeMarkets?.includes(m)&&!await kv.get('remind/'+hash)){
+ const [purchase]=await sql`SELECT id FROM icm_orders WHERE lower(trim(details#>>'{buyer,email}'))=${person.email} AND created_at>=${new Date(at-60000).toISOString()}::timestamptz LIMIT 1`
+ if(!purchase&&await dispatch({env,hash,person,k,m,r:{...r,subject:r.follow,ab:''},id:'follow-'+id,url,lines,items:cfg.items,request,origin:origin(env)}))await kv.put('cool/'+hash,'1',{expirationTtl:86400})
+ }
+ await kv.delete(name)
+ }
+ if(batch2.cursor&&!batch2.list_complete)await kv.put('followCursor',batch2.cursor,{expirationTtl:86400})
+ else if(next)await kv.delete('followCursor')
+ await lifecycle(sql,env,cfg)
+ }
+ if(!ready(env,'mail'))return
  const list=await kv.list({prefix:'campaign/',limit:10})
  for(const {name} of list.keys){
  const task=await unseal(env,name)
@@ -257,7 +309,7 @@ export async function jobs(sql,env){
  await archive(sql,env)
  await kv.put('daily/'+new Date().toISOString().slice(0,10),'ok',{expirationTtl:172800})
  })
- if(ready(env,'mail'))await run('mail',()=>mailJobs(sql,env))
+ if(ready(env,'mail')||ready(env,'twilio'))await run('mail',()=>mailJobs(sql,env))
  if(ready(env,'payments'))await run('payments',async()=>{
  const pending=await sql`SELECT * FROM icm_orders WHERE status='Pending' AND details#>>'{payment,state}'='pending' AND created_at<now()-interval '45 minutes' AND details#>>'{payment,terminal}' IS NULL LIMIT 5`
  const readers=await sql`SELECT * FROM icm_orders WHERE status='Pending' AND details#>>'{payment,terminal}'='true' ORDER BY created_at DESC LIMIT 10`
@@ -291,6 +343,14 @@ export async function jobs(sql,env){
 }
 export async function integration(req,env,sql){
  const url=new URL(req.url),route=url.pathname.split('/').pop(),kv=env.ICM_VAULT
+ if(route==='go'&&req.method==='GET'){
+ const key=url.searchParams.get('id')
+ if(!/^j[a-f0-9]{24}$/.test(key))return json({},404)
+ const t=await unseal(env,'touch/'+key)
+ if(!t)return json({},404)
+ await kv.put('clicked/'+key,'1',{expirationTtl:7776000})
+ return new Response(null,{status:302,headers:{location:t.url,'Cache-Control':'no-store','Referrer-Policy':'no-referrer'}})
+ }
  if(route==='community'&&req.method==='GET'){
  const [row]=await sql`SELECT config#>'{_connections,community}' AS packs FROM icm_catalog WHERE id=1`
  return json((row?.packs||[]).map(p=>p.listing))
@@ -328,6 +388,7 @@ export async function integration(req,env,sql){
  const user=await identity(req,env,sql)
  if(user?.role!=='Owner')return json({},403)
  env=await serviceEnv(sql,env)
+ if(route==='growth'&&req.method==='GET')return json(await insights(sql,env,url.searchParams.get('market'),request,url.searchParams.get('cursor')))
  if(route==='reader'&&req.method==='GET'){
  if(!ready(env,'payments'))return json({enabled:false})
  const pending=await sql`SELECT id,details->>'market' AS market,details->>'total' AS total FROM icm_orders WHERE status='Pending' AND details#>>'{payment,terminal}'='true' ORDER BY created_at ASC LIMIT 100`
@@ -340,7 +401,7 @@ export async function integration(req,env,sql){
  const input=await req.json(),action=input.action
  try{
  let result
- if(['member','schedule','cancelCampaign'].includes(action)&&!ready(env,'mail'))return json({},403)
+ if(['member','schedule','cancelCampaign'].includes(action)&&!ready(env,'mail')&&!(action==='member'&&ready(env,'twilio')))return json({},403)
  if(action==='reader'&&ready(env,'payments'))result=await terminal(sql,env,stripe,input)
  else if(action==='configure')result=await configure({env,sql,input,requirements,request})
  else if(action==='initialize'){
@@ -351,7 +412,7 @@ export async function integration(req,env,sql){
  else if(action==='snapshot')result=await archive(sql,env,true)
  else if(['review','restore'].includes(action))result=await review(sql,env,input.key,action==='restore',input.rev)
  else if(action==='sync')result=await sync(sql,env,input.provider,input.market,input.start)
- else if(action==='member')result=await subscribe(env,input)
+ else if(action==='member')result=await subscribe(env,input,sql)
  else if(action==='schedule')result=await schedule(env,input)
  else if(action==='cancelCampaign'&&/^campaign\/[a-f0-9-]{36}$/.test(input.key)){await kv.delete(input.key);result={message:'Cancelled'}}
  else if(['refund','invoice','export','xml'].includes(action)||shipping.some(p=>p.actions.includes(action)))result=await orderTask(env,sql,input)

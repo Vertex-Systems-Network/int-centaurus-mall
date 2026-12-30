@@ -3,6 +3,7 @@ export const shipping=[shippo]
 export const requirements={
  analytics:[],visitors:[],
  payments:['STRIPE_SECRET_KEY','STRIPE_WEBHOOK_SECRET'],
+ twilio:['TWILIO_ACCOUNT_SID','TWILIO_AUTH_TOKEN','TWILIO_SMS_FROM','TWILIO_WA_FROM','TWILIO_WA_TEMPLATE'],
  mail:['RESEND_API_KEY','MAIL_FROM'],
  ...Object.fromEntries(shipping.map(p=>[p.id,p.fields])),
  meta:['META_TOKEN','META_CATALOG_ID','META_VERSION'],

@@ -11,6 +11,7 @@ function download(data,name){
 const tips={
  shippo:'Create a Shippo API token and enter your sender address. Save verifies the token and starts tracking. Test with a test token first. COD collection is separate.',
  payments:'Stripe · Set secret key and signing secret, then register /api/integrations/webhook for checkout.session.completed and checkout.session.expired. Use test mode first. Card checkout is optional for AE, SA and QA.',
+ twilio:'Twilio · Enter Account SID and Auth Token. Enter sender numbers with + and country code. Use - for an unused sender and its template. WhatsApp needs an approved HX template with five variables. Capture separate consent in Marketing.',
  mail:'Resend · Verify the sending domain. Set sender and API key. Record prior opt-in before scheduling email. Messages include an unsubscribe link.',
  meta:'Use a catalog management token, catalog ID and Graph API version. Use a dedicated catalogue per market.',
  google:'Google Merchant · Authorize the content scope. Use Merchant account ID and numeric data source ID. Set the matching English feed label.',

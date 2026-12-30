@@ -11,6 +11,7 @@ const catalog=[
  ['shippo','Shippo','Fulfillment',Truck,'Rates, shipping labels and tracking. Manual shipping stays available until verification.'],
  ['payments','Stripe','Finance',CreditCard,'Card checkout and refunds for supported markets.'],
  ['invoice','E-invoicing','Finance',Receipt,'Submit invoices through a verified gateway.'],
+ ['twilio','Twilio','Marketing',Mail,'SMS and approved WhatsApp messages for consenting subscribers.'],
  ['mail','Resend','Marketing',Mail,'Opt-in campaigns and cart reminders.'],
  ['google','Google Merchant','Channels',ShoppingBag,'Submit a market catalog to Merchant Center.'],
  ['meta','Meta catalog','Channels',ShoppingBag,'Sync product batches to Meta.'],

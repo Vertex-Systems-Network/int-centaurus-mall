@@ -72,6 +72,10 @@ export async function configure({env,sql,input,requirements,request}){
  try{const obj=JSON.parse(s);if(!obj||Array.isArray(obj)||typeof obj!=='object')throw Error()}catch{throw Error('Invalid JSON for '+key)}
  }
  }
+ if(id==='twilio'){
+ const {TWILIO_ACCOUNT_SID:sid,TWILIO_SMS_FROM:sms,TWILIO_WA_FROM:wa,TWILIO_WA_TEMPLATE:template}=values
+ if(!/^AC[a-f0-9]{32}$/i.test(sid)||![sms,wa].every(x=>x==='-'||/^\+[1-9]\d{7,14}$/.test(x))||sms==='-'&&wa==='-'||(wa==='-'?template!=='-':!/^HX[a-f0-9]{32}$/i.test(template)))throw Error('Check account SID, sender numbers and content SID')
+ }
  if(id==='invoice'&&!/^https:\/\/[^\s]+$/.test(values.EINVOICE_ENDPOINT))throw Error('HTTPS required')
  if(id==='payments'&&!/^sk_(test|live)_/.test(values.STRIPE_SECRET_KEY))throw Error('Use a Stripe secret key')
  if(p){p.validate(values);await p.verify(values,request);links.shipping=id;next.activation=crypto.randomUUID();await kv.put('frequent','shipping',{expirationTtl:172800})}

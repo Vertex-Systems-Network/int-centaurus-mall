@@ -40,7 +40,7 @@ export async function handle(req,env,sql){
  if(data?.action==='status'||!user.actions?.includes(action)||!['status','ship','fulfillment','address'].includes(action))return reply({error:'Permission denied'},403)
  }
  }
- const res=await orders(req,sql,'orders')
+ const res=await orders(req,sql,'orders',env)
  if(res.ok&&write)await log(sql,user,'Order '+String(data.id).slice(0,8)+' · '+(data.action||data.status))
  return res
  }

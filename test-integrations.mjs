@@ -179,6 +179,29 @@ for(const k of [...map.keys()].filter(k=>k.startsWith('member/'))){
 }
 for(let i=0;i<2;i++)assert.deepEqual((await jobs(sql,env)).errors,[])
 assert.equal(requests.filter(x=>x.includes('resend')).length,2)
+const {forecast,event:growthEvent,dispatch}=await import('./growth.mjs')
+const {offers}=await import('./marketing.mjs')
+const tokenKey=[...map.keys()].find(k=>k.startsWith('offer/'))
+assert.ok(tokenKey)
+const redeem=async email=>offers(sql,{marketing:{AE:journeys},deals:[]},{code:tokenKey.slice(6),market:'AE',buyer:{email}},'',code=>unseal(env,'offer/'+code))
+assert.equal((await redeem('qa@example.org')).deals.length,1)
+assert.equal((await redeem('other@example.org')).deals.length,0)
+const track=[...map.keys()].find(k=>k.startsWith('touch/')).slice(6)
+assert.equal((await run('go?id='+track,null,{},false)).status,302)
+assert.ok((await (await run('growth?market=AE')).json()).metrics)
+const people=forecast(Array.from({length:6},(_,i)=>({created_at:new Date(Date.now()-100*86400000),total:23,email:i})))
+assert.equal(people[0].value,23)
+assert.ok(growthEvent('birthday',{birthday:new Date().toISOString().slice(5,10)},null,{},'AE'))
+assert.ok(growthEvent('stock',{watch:'QA',stock:0,watchAt:1},null,{items:[product]},'AE'))
+const member=[...map.keys()].find(k=>k.startsWith('member/')).slice(7)
+for(const channel of ['WhatsApp','SMS']){
+ const calls=[]
+ const ok=await dispatch({env:{...env,TWILIO_ACCOUNT_SID:'test',TWILIO_AUTH_TOKEN:'test',TWILIO_SMS_FROM:'+12345678901',TWILIO_WA_FROM:'+12345678901',TWILIO_WA_TEMPLATE:'test'},hash:member,person:{phone:'+12345678902',channels:[channel]},k:'review',m:'AE',r:{...journeys.review,channel},id:channel,url:origin,items:[],request:async(url,options)=>{calls.push(options.body);return {sid:'fake'}},origin})
+ assert.ok(ok)
+ assert.ok(calls[0].get(channel==='SMS'?'Body':'ContentSid'))
+}
+console.log('Private code, attribution, audience, forecast and simulated Twilio passed')
+
 await other.close()
 await db.close()
 console.log('Local integration tests passed with simulated providers and KV')
