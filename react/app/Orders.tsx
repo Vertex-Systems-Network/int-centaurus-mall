@@ -36,7 +36,9 @@ async function search(start=0,fresh=true){
  rows.value=list;total.value=list[0]?.matches||0;offset.value=start
  }catch(e:any){rows.value=[];total.value=0;error.value=e.message}finally{loading.value=false}
 }
+const contact=ref<any>(null)
 function historyFor(value:string){
+ contact.value=rows.value.find(x=>x.email===value)?.buyer
  email.value=value;q.value='';status.value='';search()
 }
 async function save(next=''){
@@ -86,7 +88,7 @@ return function draw() {
                 form.note = $event.target.value;
               }} /></label><button disabled={!changed.value} aria-busy={saving.value === 'save'} className={classes("primary")} onClick={($event: any) => {
               save();
-            }}>{l('Save changes')}</button>{saved.value && !changed.value ? <p>{l('Saved to Neon')}</p> : null}</fieldset><div className="noPrint">{!current.value.details.payment?<Refund key={current.value.id} order={current.value} owner={props.role==='Owner'} demo={props.demo} api={props.api} ar={ar} refresh={()=>emit('refresh')}/>:<p>{current.value.details.refund?.status}</p>}</div></section></div></React.Fragment> : <section className={classes("box")}>{email.value&&props.role==='Owner'?<CustomerFile buyer={rows.value[0]?.details?.buyer} key={email.value} email={email.value} cfg={props.cfg} save={props.saveProfile}/>:null}{email.value ? <button disabled={loading.value} onClick={($event: any) => {
+            }}>{l('Save changes')}</button>{saved.value && !changed.value ? <p>{l('Saved to Neon')}</p> : null}</fieldset><div className="noPrint">{!current.value.details.payment?<Refund key={current.value.id} order={current.value} owner={props.role==='Owner'} demo={props.demo} api={props.api} ar={ar} refresh={()=>emit('refresh')}/>:<p>{current.value.details.refund?.status}</p>}</div></section></div></React.Fragment> : <section className={classes("box")}>{email.value&&props.role==='Owner'?<><div className="bar customerHead"><strong>{contact.value?.name} · {email.value}</strong><div className="toolrow"><button onClick={()=>props.editContact(contact.value)}>{tr('Edit customer','تعديل العميل')}</button><button onClick={()=>props.orderFor(contact.value)}>{tr('Create order for customer','إنشاء طلب للعميل')}</button></div></div><CustomerFile buyer={rows.value[0]?.details?.buyer} key={email.value} email={email.value} cfg={props.cfg} save={props.saveProfile}/></>:null}{email.value ? <button disabled={loading.value} onClick={($event: any) => {
         historyFor('');
       }}><IconBack size={16} aria-hidden="true"/> {l('Customers')} · {email.value}</button> : null}<form className="filters orderFilters" onSubmit={($event: any) => {
         $event.preventDefault();
@@ -105,7 +107,7 @@ return function draw() {
           value: '',
           label: tr('All customers', 'كل العملاء')
         }, {
-          value: 'first',
+          value: 'none',label:tr('No orders yet','بدون طلبات')},{value: 'first',
           label: tr('One order', 'طلب واحد')
         }, {
           value: 'repeat',
@@ -123,7 +125,7 @@ return function draw() {
           status.value = $event;
         }} /> : null}{!customers.value&&<><UiSelect aria-label="Payment" value={payment.value} items={[{value:'',label:tr('All payments','كل المدفوعات')},{value:'pos',label:tr('Cash POS','نقطة البيع')},{value:'cod',label:tr('Cash on delivery','الدفع عند الاستلام')},{value:'paid',label:tr('Card paid','دفع بالبطاقة')},{value:'pending',label:tr('Card pending','بانتظار الدفع')},{value:'refund',label:tr('Refund recorded','استرداد مسجل')}]} onValueChange={v=>payment.value=v}/><UiSelect aria-label="Tracking" value={tracking.value} items={[{value:'',label:tr('All tracking','كل الشحنات')},{value:'yes',label:tr('Has tracking','لديه تتبع')},{value:'no',label:tr('No tracking','بدون تتبع')}]} onValueChange={v=>tracking.value=v}/></>}<label>{customers.value?'Last order from':'Ordered from'}<input type="date" max={to.value||undefined} value={from.value} onChange={e=>from.value=e.target.value}/></label><label>Through<input type="date" min={from.value||undefined} value={to.value} onChange={e=>to.value=e.target.value}/></label><button type="button" onClick={()=>{payment.value=tracking.value=from.value=to.value=segment.value=q.value=market.value=status.value='';search()}}>Clear</button><button aria-busy={loading.value} disabled={loading.value} className={classes("primary")}>{tr('Search', 'بحث')}</button></form>{loading.value ? <div className={classes("bones")}>{each(5, n => <i className={classes("sk-field")} />)}</div> : <React.Fragment>{!rows.value.length ? <p className={classes("empty")}>{tr('No matching records', 'لا توجد نتائج')}</p> : <React.Fragment>{customers.value ? <React.Fragment>{each(rows.value, c => <button className={classes("line")} onClick={($event: any) => {
               historyFor(c.email);
-            }}><span>{c.buyer.name} · {c.email}<p>{c.buyer.phone} · {new Date(c.last_order).toLocaleDateString()}</p></span><b>{c.n}{l('Orders')} <IconNext size={16} aria-hidden="true"/></b></button>)}</React.Fragment> : <React.Fragment>{each(rows.value, o => <button className={classes("line")} onClick={($event: any) => {
+            }}><span>{c.buyer.name} · {c.email}<p>{c.buyer.phone} {c.last_order?' · '+new Date(c.last_order).toLocaleDateString():tr('No orders yet','بدون طلبات')}</p></span><b>{c.n} {l('Orders')} <IconNext size={16} aria-hidden="true"/></b></button>)}</React.Fragment> : <React.Fragment>{each(rows.value, o => <button className={classes("line")} onClick={($event: any) => {
               focus(o);
             }}><span>#{o.id.slice(0, 8)} · {o.details.buyer.name} {o.details.pos?' · POS':o.details.company?' · '+o.details.company:''}{o.details.service&&' · '+o.details.service.state}{o.details.flags?.length&&!o.details.reviewed?' · Review':''}<p>{new Date(o.created_at).toLocaleString()}</p></span><span className={classes("chip")}>{l(o.status)}</span><b>{money(o.details.total, o.details.market)}</b></button>)}</React.Fragment>}<div className={classes("bar")}><p>{offset.value + 1}–{offset.value + rows.value.length} / {total.value}</p><div className={classes("row")}><button disabled={!offset.value} onClick={($event: any) => {
                 search(offset.value - 50, false);

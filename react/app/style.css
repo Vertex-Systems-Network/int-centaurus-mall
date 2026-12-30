@@ -199,3 +199,50 @@ main .orderFilters>.uiSelect{width:100%}
 .mailPreview{background:#fcf8ef;padding:16px;max-width:640px;margin:16px auto;border-radius:12px;color:#163d30}
 .mailPreview>div{background:white;padding:12px;margin:8px 0;border:1px solid #e1dfd7;border-radius:8px;cursor:grab}
 .mailPreview span{flex:1;min-width:110px;white-space:pre-wrap;overflow-wrap:anywhere}
+
+/* Grouped navigation and editing workspaces */
+.storeMenu{gap:0;padding-bottom:16px}
+.menuGroup{display:grid;gap:2px;padding:13px 0 10px;border-bottom:1px solid #d7e1d9}
+.menuGroup>strong{padding:0 12px 5px;color:#637268;font-size:10.5px;font-weight:700;letter-spacing:.095em;text-transform:uppercase}
+.storeMenu .menuGroup button{margin:0;min-height:36px;padding:8px 11px;gap:9px;font-size:13px;text-align:start;line-height:1.35;border-radius:8px}
+.storeMenu button svg{width:17px;height:17px;flex:none}
+.storeMenu button.current{box-shadow:inset 3px 0 #b99a5e;background:#d8e8dc}
+.storeMenu .chip{margin-inline-start:auto}
+.returnTop{position:fixed;inset-inline-end:24px;bottom:24px;z-index:4;display:grid;place-items:center;width:43px;height:43px;border-radius:50%;padding:0;background:#124530;color:white;border:1px solid #cbaf73;box-shadow:0 5px 15px #143e3226}
+.returnTop:hover{background:#226247;color:white}
+.workGrid,#editor.productEditor{display:grid;grid-template-columns:minmax(0,1.9fr) minmax(275px,1fr);align-items:start;gap:20px;min-width:0}
+.workColumn,.workGrid .workColumn{min-width:0;display:flex;flex-direction:column;gap:16px}
+.workGrid .box.workCard,.box.workCard,#editor.productEditor section.box{display:flex;flex-direction:column;gap:15px;padding:21px;border-radius:14px;border:1px solid #dce3dd;background:white;box-shadow:0 2px 6px #20392507;min-width:0}
+.workCard h2,#editor h2{font-size:16px;line-height:1.4;display:flex;align-items:center;gap:9px;margin:0 0 2px;color:#193d2c;font-weight:650}
+.workCard h2 svg{width:18px;height:18px;color:#987a41}
+.workCard label,#editor label{font-weight:550;color:#344d40;min-width:0}
+.workCard small,.saleLine small,.itemPreview small{display:block;text-transform:none;letter-spacing:0;color:#607067;font-size:12px}
+.workGrid .bar,.workColumn .bar{margin:0;gap:10px;flex-wrap:wrap}
+.workPair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.workGrid input,.workGrid textarea,.workGrid button,#editor input,#editor textarea{max-width:100%;min-width:0}
+.saleLine,.itemPreview{display:flex;align-items:center;gap:12px;padding:12px 0;border-top:1px solid #e1e7e1;flex-wrap:wrap}
+.saleLine>div,.itemPreview>div{flex:1;min-width:85px;overflow-wrap:anywhere}
+.saleLine img,.itemPreview img{width:52px;height:52px;border-radius:9px;object-fit:contain;background:#f8f6f0}
+.saleLine input{width:76px}
+.workEmpty{padding:26px 14px;display:grid;justify-items:center;gap:10px;border-radius:10px;border:1px dashed #c8d4ca;background:#fafbf8;color:#637268;text-align:center}
+.workCard .amountRow:last-of-type,.workCard .amountRow:has(+small){border-top:1px solid #e1e7e1;padding-top:14px;font-size:17px}
+.workCard .buyerResult{text-align:start;white-space:normal;overflow-wrap:anywhere}
+.customerHead{padding-bottom:10px;overflow-wrap:anywhere}
+.writingArea{border:1px solid #c5d1c7;border-radius:10px;overflow:hidden}
+.formatBar{display:flex;gap:4px;background:#f5f7f4;border-bottom:1px solid #dee6df;padding:6px}
+.formatBar button{min-height:30px;padding:6px 9px;background:transparent;border:0;box-shadow:none}
+.formatBar button:hover{background:#e1eae3}
+.writingArea textarea{display:block;resize:vertical;border:0;width:100%;line-height:1.7;padding:15px;box-shadow:none}
+.writingArea:focus-within{outline:2px solid #286446}
+.storyPreview{max-width:850px;overflow-wrap:anywhere;line-height:1.75}
+.storyPreview img{max-width:100%;max-height:420px;object-fit:contain}
+.searchSample{padding:16px;border-radius:10px;background:#f7f9f6;overflow-wrap:anywhere}
+.searchSample strong{display:block;color:#23499c;font-size:18px;font-weight:500;margin-block:4px}
+.searchSample p{margin:0}
+#editor.productEditor .stack{min-width:0}
+#editor.productEditor textarea{min-height:108px;line-height:1.6}
+@media(max-width:1060px){.workGrid,#editor.productEditor{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:620px){.workPair{grid-template-columns:minmax(0,1fr)}.returnTop{inset-inline-end:12px;bottom:18px}.workGrid .box.workCard,#editor.productEditor section.box{padding:15px}.workGrid .toolrow,.editActions .toolrow{display:flex;flex-wrap:wrap}.saleLine{gap:7px}.workCard .bar button{white-space:normal}}
+@media print{.returnTop{display:none}}
+@media(max-width:1060px){.salesGrid>.workColumn{display:contents}.salesGrid .balanceCard{order:1}}
+.storeMenu .menuGroup button[aria-busy=true]{padding-inline-end:36px}

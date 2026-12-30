@@ -1,7 +1,7 @@
 import React,{useState} from 'react'
 import {UiSelect,ImageField} from './runtime'
-import {languages,sourceProduct,pathFor} from '../../publishing.mjs'
-import {Plus,Languages,FileText,Trash2,ArrowLeft,ExternalLink} from 'lucide-react'
+import {formatArticle,languages,sourceProduct,pathFor} from '../../publishing.mjs'
+import {Bold,Italic,List,Heading2,Globe,Plus,Languages,FileText,Trash2,ArrowLeft,ExternalLink} from 'lucide-react'
 const slugify=s=>s.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,80)
 const choices=list=>list.map(value=>({value,label:languages[value]}))
 export async function translate(api,d,target){
@@ -44,23 +44,35 @@ export function Publishing({section,c,rows,api,onChange,save}){
  const select=<label>Translate into<UiSelect items={choices(c.languages.filter(l=>l!=='en'))} value={target} onValueChange={to}/></label>
  if(doc){
  const url=doc.kind==='product'?'/'+c.paths.product+'/'+encodeURIComponent(rows.find(x=>x.sku===doc.sku)?.handle||doc.sku)+'?lang='+doc.lang:pathFor(c,doc)
- return <section className="box stack">
- <div className="bar"><button onClick={()=>edit(null)}><ArrowLeft/> List</button><b>{languages[doc.lang]} · {doc.status}</b>
- <button onClick={()=>show(!preview)}>{preview?'Edit':'Preview'}</button><button className="primary" onClick={()=>saveDoc(doc)}>Save {doc.status==='Draft'?'draft':'& publish'}</button></div>
- {err}
- {preview?<article dir="auto" className="mailPreview"><h2>{doc.title}</h2>{doc.image&&<img style={{maxWidth:'100%'}} src={doc.image}/>}<p style={{whiteSpace:'pre-wrap'}}>{doc.body}</p></article>:<>
- <div className="toolrow"><label>Title<input dir="auto" maxLength={180} value={doc.title} onChange={e=>patch({title:e.target.value,...(!doc.slug||doc.slug===slugify(doc.title)?{slug:slugify(e.target.value)}:{})})}/></label>
- <label>Status<UiSelect items={['Draft','Published']} value={doc.status} onValueChange={status=>patch({status})}/></label></div>
- {kind==='post'&&<div className="toolrow">{['author','date','category'].map(k=><label key={k}>{k}<input type={k==='date'?'date':'text'} value={doc[k]||''} onChange={e=>patch({[k]:e.target.value})}/></label>)}</div>}
- <label>Content<textarea aria-label="Content" dir="auto" rows={12} value={doc.body} onChange={e=>patch({body:e.target.value})}/></label>
- {kind!=='product'&&<><ImageField label="Cover image" value={doc.image||''} onValueChange={image=>patch({image})}/><label>Permalink slug<input value={doc.slug} onChange={e=>patch({slug:e.target.value})}/></label></>}
+ const apply=(start,end='')=>{
+ const el=document.querySelector('#articleText'),a=el.selectionStart,b=el.selectionEnd
+ const prefix=start.endsWith(' ')&&a&&doc.body[a-1]!=='\n'?'\n'+start:start
+ const text=doc.body.slice(a,b)||'Text'
+ patch({body:doc.body.slice(0,a)+prefix+text+end+doc.body.slice(b)})
+ requestAnimationFrame(()=>{el.focus();el.setSelectionRange(a+prefix.length,a+prefix.length+text.length)})
+ }
+ const actions=<div className="bar editActions"><button onClick={()=>edit(null)}><ArrowLeft/> List</button><div className="toolrow"><button onClick={()=>show(!preview)}>{preview?'Edit':'Preview'}</button><button className="primary" onClick={()=>saveDoc(doc)}>Save {doc.status==='Draft'?'draft':'& publish'}</button></div></div>
+ return <div className="workColumn">{actions}{err}
+ {preview?<article dir="auto" className="box workCard storyPreview"><h2>{doc.title}</h2>{doc.image&&<img src={doc.image} alt=""/>}<div dangerouslySetInnerHTML={{__html:formatArticle(doc.body)}}/></article>:
+ <div className="workGrid"><div className="workColumn">
+ <section className="box workCard"><label>Title<input dir="auto" maxLength={180} value={doc.title} onChange={e=>patch({title:e.target.value,...(!doc.slug||doc.slug===slugify(doc.title)?{slug:slugify(e.target.value)}:{})})}/></label>
+ <label htmlFor="articleText">Content</label>
+ <div className="writingArea">
+ {kind!=='product'&&<div className="formatBar">{[[Bold,'Bold','**','**'],[Italic,'Italic','*','*'],[Heading2,'Heading','## ',''],[List,'List item','- ','']].map(([Icon,label,start,end]:any)=><button type="button" key={label} title={label} aria-label={label} onClick={()=>apply(start,end)}><Icon size={16}/></button>)}</div>}
+ <textarea id="articleText" aria-label="Content" dir="auto" rows={12} value={doc.body} onChange={e=>patch({body:e.target.value})}/></div>
+ <small>{doc.body.trim()?doc.body.trim().split(/\s+/).length:0} words · {doc.body.length.toLocaleString()} characters</small>
+ {doc.body.includes('[')&&<small>Replace bracketed instructions and review legal wording before publishing.</small>}</section>
+ <section className="box workCard"><h2><Globe/>Search engine listing</h2>
+ <div className="searchSample"><small>{location.origin+url}</small><strong>{doc.seo||doc.title||'Page title'}</strong><p>{(doc.summary||doc.body).slice(0,160)}</p></div>
  <label>SEO title<input dir="auto" maxLength={180} value={doc.seo||''} onChange={e=>patch({seo:e.target.value})}/></label>
  <label>Search description and excerpt<textarea rows={3} dir="auto" maxLength={500} value={doc.summary||''} onChange={e=>patch({summary:e.target.value})}/></label>
- <div style={{overflowWrap:'anywhere'}}><small>{location.origin+url}</small><h3 style={{color:'#1747a6'}}>{doc.seo||doc.title}</h3>{(doc.summary||doc.body).slice(0,160)}</div>
- {doc.lang==='en'&&<div className="toolrow">{select}<button disabled={busy||!doc.title} onClick={()=>createTranslation(doc,true)}><Languages/> {busy?'Translating…':'Google Translate'}</button><button onClick={()=>createTranslation(doc,false)}>Manual translation</button></div>}
- <small>Replace bracketed instructions before publishing. Store name and email use {'{{store}}'} and {'{{email}}'}. Review legal wording for each market.</small>
- <button className="danger" onClick={()=>{if(confirm('Delete this entry?'))save({...c,docs:c.docs.filter(x=>x.id!==doc.id)})}}><Trash2/> Delete entry</button></>}
- </section>
+ {kind!=='product'&&<label>Permalink slug<input value={doc.slug} onChange={e=>patch({slug:e.target.value})}/></label>}</section></div>
+ <div className="workColumn"><section className="box workCard"><h2>Visibility</h2><label>Status<UiSelect items={['Draft','Published']} value={doc.status} onValueChange={status=>patch({status})}/></label><small>{doc.status==='Published'?'Visible in the store after saving.':'Only your team can see this draft.'}</small></section>
+ {kind!=='product'&&<section className="box workCard"><ImageField label="Cover image" value={doc.image||''} onValueChange={image=>patch({image})}/></section>}
+ {kind==='post'&&<section className="box workCard"><h2>Post details</h2>{['author','date','category'].map((k,i)=><label key={k}>{['Author','Display date','Blog category'][i]}<input type={k==='date'?'date':'text'} value={doc[k]||''} onChange={e=>patch({[k]:e.target.value})}/></label>)}</section>}
+ <section className="box workCard"><h2><Languages/>Language</h2><strong>{languages[doc.lang]}</strong>{doc.lang==='en'&&<>{select}<button disabled={busy||!doc.title} onClick={()=>createTranslation(doc,true)}>{busy?'Translating…':'Google Translate'}</button><button onClick={()=>createTranslation(doc,false)}>Manual translation</button></>}</section>
+ <button className="danger" onClick={()=>{if(confirm('Delete this entry?'))save({...c,docs:c.docs.filter(x=>x.id!==doc.id)})}}><Trash2/> Delete entry</button></div></div>}</div>
+
  }
  return <div className="stack">{kind==='product'&&<section className="box stack"><h2>Content languages</h2><p>English and Arabic are built in. Additional languages translate product and editorial content. Checkout controls use English outside Arabic.</p>
  <div className="toolrow">{Object.keys(languages).map(l=><label key={l}><input type="checkbox" disabled={['en','ar'].includes(l)} checked={c.languages.includes(l)} onChange={e=>{if(!e.target.checked&&target===l)to('ar');change({languages:e.target.checked?[...c.languages,l]:c.languages.filter(v=>v!==l),auto:c.auto.filter(v=>v!==l)})}}/>{languages[l]}</label>)}</div>

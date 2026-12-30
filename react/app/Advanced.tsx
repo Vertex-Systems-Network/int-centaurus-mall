@@ -72,7 +72,7 @@ export function CustomerFile({email,cfg,save,buyer}){
  const [p,set]=useState(()=>({...cfg.profiles.find(v=>v.email===email)||{email,labels:'',note:''}}))
  return <details className="toolkit"><summary>Customer profile · {email}</summary><label>Labels<input maxLength={200} value={p.labels} onChange={e=>set({...p,labels:e.target.value})}/></label>
  <label>Private notes<textarea maxLength={1000} value={p.note} onChange={e=>set({...p,note:e.target.value})}/></label>
- <button onClick={()=>save([...cfg.profiles.filter(v=>v.email!==email),...p.labels||p.note?[p]:[]])}>Save profile</button>{cfg.business.template&&<a href={'mailto:'+encodeURIComponent(email)+'?body='+encodeURIComponent(cfg.business.template.replaceAll('{name}',buyer?.name||'').replaceAll('{store}',cfg.name))}>Prepare follow-up email</a>}</details>
+ <button onClick={()=>save([...cfg.profiles.filter(v=>v.email!==email),...p.name||p.labels||p.note?[p]:[]])}>Save profile</button>{cfg.business.template&&<a href={'mailto:'+encodeURIComponent(email)+'?body='+encodeURIComponent(cfg.business.template.replaceAll('{name}',buyer?.name||'').replaceAll('{store}',cfg.name))}>Prepare follow-up email</a>}</details>
 }
 export function Delivery({order,api,done,disabled}){
  const [buyer,set]=useState({...order.details.buyer}),[busy,wait]=useState(false),[error,warn]=useState('')

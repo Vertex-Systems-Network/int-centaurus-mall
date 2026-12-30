@@ -188,10 +188,16 @@ export async function orders(request,sql,action,env){
  if(view==='Customers'){
  const rows=await sql`WITH buyers AS (
  SELECT lower(details#>>'{buyer,email}') AS email,details->'buyer' AS buyer,created_at,id FROM icm_orders WHERE NOT(details ? 'pos') AND (${market}::text='' OR details->>'market'=${market})
+ ), contacts AS (
+ SELECT lower(p->>'email') AS email,jsonb_build_object('email',lower(p->>'email'),'name',p->>'name','city',p->>'city','address',p->>'address','phone',p->>'phone') AS buyer
+ FROM icm_catalog CROSS JOIN LATERAL jsonb_array_elements(coalesce(config->'profiles','[]'::jsonb)) p
+ WHERE id=1 AND p->>'name'<>'' AND (${market}::text='' OR p->>'market'=${market})
+ ), history AS (
+ SELECT email,(jsonb_agg(buyer ORDER BY created_at DESC,id)->0) AS buyer,count(*)::int AS n,max(created_at) AS last_order,bool_or(strpos(lower(buyer::text),lower(${q}::text))>0) AS matched FROM buyers GROUP BY email
  ), grouped AS (
- SELECT email,(jsonb_agg(buyer ORDER BY created_at DESC,id)->0) AS buyer,count(*)::int AS n,max(created_at) AS last_order FROM buyers
- GROUP BY email HAVING bool_or(strpos(lower(buyer::text),lower(${q}::text))>0))
- SELECT *,count(*) OVER()::int AS matches FROM grouped WHERE (NULLIF(${from},'')::date IS NULL OR last_order>=NULLIF(${from},'')::date) AND (NULLIF(${to},'')::date IS NULL OR last_order<NULLIF(${to},'')::date+1) AND (${segment}::text='' OR (${segment}='recent' AND last_order>=now()-interval '30 days') OR (${segment}='lapsed' AND last_order<now()-interval '90 days') OR (${segment}='loyal' AND n>1 AND last_order>=now()-interval '30 days') OR (${segment}='repeat' AND n>1) OR (${segment}='first' AND n=1) OR (${segment}='due' AND last_order<=now()-make_interval(days=>coalesce((SELECT (config->>'followDays')::int FROM icm_catalog WHERE id=1),30))) OR (${segment}='vip' AND n>=5)) ORDER BY last_order DESC,email LIMIT 50 OFFSET ${start}`
+ SELECT coalesce(c.email,h.email) AS email,coalesce(c.buyer,h.buyer) AS buyer,coalesce(h.n,0) AS n,h.last_order
+ FROM contacts c FULL JOIN history h ON h.email=c.email WHERE h.matched OR strpos(lower(c.buyer::text),lower(${q}::text))>0)
+ SELECT *,count(*) OVER()::int AS matches FROM grouped WHERE (NULLIF(${from},'')::date IS NULL OR last_order>=NULLIF(${from},'')::date) AND (NULLIF(${to},'')::date IS NULL OR last_order<NULLIF(${to},'')::date+1) AND (${segment}::text='' OR (${segment}='none' AND n=0) OR (${segment}='recent' AND last_order>=now()-interval '30 days') OR (${segment}='lapsed' AND last_order<now()-interval '90 days') OR (${segment}='loyal' AND n>1 AND last_order>=now()-interval '30 days') OR (${segment}='repeat' AND n>1) OR (${segment}='first' AND n=1) OR (${segment}='due' AND last_order<=now()-make_interval(days=>coalesce((SELECT (config->>'followDays')::int FROM icm_catalog WHERE id=1),30))) OR (${segment}='vip' AND n>=5)) ORDER BY last_order DESC,email LIMIT 50 OFFSET ${start}`
  return result(rows)
  }
  const payFilter=params.get('payment')||'',trackingFilter=params.get('tracking')||''
@@ -342,6 +348,7 @@ export async function orders(request,sql,action,env){
  if(pos&&!terminal&&(!Number.isFinite(input.cash)||input.cash<q.total||input.cash>1e9))return result({error:'Check cash tendered'},400)
  const touch=typeof input.campaign==='string'&&/^j[a-f0-9]{24}$/.test(input.campaign)&&env?.ICM_VAULT?await unseal(env,'touch/'+input.campaign):null
  const info={...(touch?.market===q.market?{journey:input.campaign}:{}),...costed(q,items,state.config||{}),buyer,campaign,manual,...(action==='online'?{payment:{state:'pending'}}:{}),...(terminal?{pos:{reader:input.reader},payment:{terminal:true,state:'pending',intent:input.intent}}:pos?{pos:{cash:input.cash,change:Number((input.cash-q.total).toFixed(digits(q.market)))}}:{})}
+ if(action==='manual'&&typeof input.note==='string')info.note=input.note.trim().slice(0,500)
  info.flags=pos?[]:await screenOrder(sql,buyer,q)
  info.work=signals(info,'Order created',state.config)
  if(pos&&!terminal)info.work=signals(info,'Delivered',state.config)

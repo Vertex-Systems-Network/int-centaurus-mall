@@ -34,7 +34,7 @@ u,v=['https://example.org/'+x for x in ['a','b']]
 d['config']['media']=[u,v];d['rows'][0]['image']=u
 d["config"].update(dict(shipping={"AE":0},email="qa@example.org",privacy=u,returns=u,shippingPolicy=u))
 print(p.evaluate("async d=>(await fetch('/api/catalog',{method:'PUT',body:JSON.stringify(d),headers:{'Content-Type':'application/json'}})).status",d))
-p.locator('nav button').filter(has_text="Operations").first.click()
+p.locator('nav button').filter(has_text="Store operations").first.click()
 p.get_by_text("Refresh queue").wait_for()
 for name in ['Segments','B2B catalogs','Workflows','Bundles','Point of sale']:
  btn(name)
@@ -73,7 +73,7 @@ p.locator('textarea').fill('No longer required')
 p.locator('button').click()
 p.get_by_text('Submitted',exact=False).wait_for()
 p.goto(base+'/admin')
-click('Operations')
+click('Store operations')
 btn('Review queue')
 btn('Approve')
 btn('Complete and restock')

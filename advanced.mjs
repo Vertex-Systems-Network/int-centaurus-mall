@@ -26,6 +26,10 @@ export function advancedConfig(a){
  const invalid=r=>!['brand','kind','category','tags','title','stock','price','attribute'].includes(r.field)||r.field==='attribute'&&(!text(r.key,60)||!r.key.trim())||!['is','contains','above','below'].includes(r.op)||!text(r.value,120)||!r.value.trim()||(['stock','price'].includes(r.field)?!['above','below'].includes(r.op)||!Number.isFinite(+r.value):!['is','contains'].includes(r.op))
  if(!list(rules,60)||new Set(rules.map(r=>r.name.trim().toLowerCase())).size!==rules.length||rules.some(r=>!text(r.name,70)||!r.name.trim()||r.name.includes(',')||!list(r.more??[],9)||![undefined,'All','Any'].includes(r.mode)||[r,...r.more||[]].some(invalid)))throw Error('Check automatic collection rules')
  if(!list(profiles,2000)||profiles.some(p=>!text(p.email,300)||!p.email.includes('@')||!text(p.note,1000)||!text(p.labels,200)))throw Error('Invalid customer profile')
+ if(new Set(profiles.map(p=>p.email.trim().toLowerCase())).size!==profiles.length)throw Error('A customer with this email already exists.')
+ for(const p of profiles)if(p.name!==undefined){
+ if(!['name','address','city','phone','company'].every(k=>text(p[k]??'',300))||!p.name.trim()||!/^\S+@\S+\.\S+$/.test(p.email)||!['AE','SA','KW','QA','BH','OM'].includes(p.market)||p.phone&&!/^\+?[0-9 -]{7,21}$/.test(p.phone))throw Error('Check customer name, email, market and phone.')
+ }
  const days=a.followDays??30
  if(!Number.isInteger(days)||days<1||days>730)throw Error('Choose 1–730 days')
  return {rules,profiles,followDays:days}

@@ -27,7 +27,7 @@ export async function handle(req,env,sql){
  if(path==='/api/deskQuote'&&user.role==='Owner'&&req.method==='POST')return orders(req,sql,'deskQuote')
  if(['/api/desk','/api/deskQuote'].includes(path))return reply({},403)
  if(path==='/api/manual'&&user.role==='Owner'&&req.method==='POST'){
- const res=await orders(req,sql,'manual')
+ const res=await orders(req,sql,'manual',env)
  if(res.ok)await log(sql,user,'Created manual order')
  return res
  }

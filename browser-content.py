@@ -32,11 +32,11 @@ click('Email builder')
 assert p.get_by_text('Design email · drag blocks to reorder',exact=True).locator('..').get_attribute('open')!=None
 click('Languages')
 p.get_by_text('Product translations',exact=False).first.wait_for()
-click('Alerts')
+click('Browser alerts')
 btn('Enable browser alerts')
 p.wait_for_timeout(700)
 p.get_by_role('button',name='Disable browser alerts').wait_for()
-click('Marketplace')
+click('Add-on marketplace')
 p.locator('article .addon-guide').nth(12).wait_for()
 assert not errors,errors
 p.goto('http://127.0.0.1:7123/blog/test-story')

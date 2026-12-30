@@ -34,7 +34,7 @@ u,v=['https://example.org/'+x for x in ['a','b']]
 d['config']['media']=[u,v];d['rows'][0]['image']=u
 d["config"].update(dict(shipping={"AE":0},email="qa@example.org",privacy=u,returns=u,shippingPolicy=u))
 print(p.evaluate("async d=>(await fetch('/api/catalog',{method:'PUT',body:JSON.stringify(d),headers:{'Content-Type':'application/json'}})).status",d))
-p.locator('nav button').filter(has_text="Operations").first.click()
+p.locator('nav button').filter(has_text="Store operations").first.click()
 btn('B2B catalogs')
 p.get_by_label('Name',exact=True).fill('Partner')
 p.get_by_label('Company email').fill('partner@example.com')

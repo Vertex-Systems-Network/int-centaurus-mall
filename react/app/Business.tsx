@@ -1,38 +1,10 @@
+import {SalesOrder as Manual} from './Sales'
 import React,{useState,useEffect} from 'react'
 import {UiSelect} from './runtime'
 import {markets} from '../../shared.mjs'
 import {purchase} from '../../business.mjs'
 const copy=x=>JSON.parse(JSON.stringify(x))
 const id=()=>crypto.randomUUID()
-const empty=market=>({id:id(),market,lines:[],code:'',buyer:{name:'',email:'',phone:'',city:'',address:''}})
-export function Manual({rows,market,api,refresh,b,save,demo}){
- const [d,set]=useState(()=>empty(market)),[bill,show]=useState(null),[busy,wait]=useState(false),[error,warn]=useState(''),[q,search]=useState('')
- const patch=data=>{set({...d,...data});show(null);warn('')}
- const drafts=b.drafts.filter(v=>v.id!==d.id)
- async function run(){
- wait(true);warn('')
- try{
- if(!bill)show(await api('quote',d))
- else{
- if(!confirm('Place this COD order and deduct stock?'))return
- const result=await api('manual',{...d,total:bill.total})
- alert('Created order '+result.id.slice(0,8));refresh()
- }
- }catch(e){warn(e.message);show(null)}finally{wait(false)}
- }
- return <section className="box toolkit"><h2>Draft & manual orders</h2>
- {b.drafts.map(x=><div className="line" key={x.id}><b>{x.buyer.name||x.id.slice(0,8)} · {x.market}</b><button onClick={()=>{set(copy(x));show(null)}}>Load</button><button className="danger" onClick={()=>confirm('Delete draft?')&&save({drafts:b.drafts.filter(v=>v.id!==x.id)})}>Delete</button></div>)}
- <fieldset disabled={busy}><div className="bar"><strong>COD · {markets[d.market]}</strong><button onClick={()=>{set(empty(market));show(null)}}>New draft</button></div>
- <div className="toolrow">{Object.keys(d.buyer).map(k=><label key={k}>{k}<input maxLength={300} type={k==='email'?'email':'text'} value={d.buyer[k]} onChange={e=>patch({buyer:{...d.buyer,[k]:e.target.value}})}/></label>)}</div>
- <input type="search" placeholder="Product or SKU" value={q} onChange={e=>search(e.target.value)}/>
- <UiSelect value="" items={[{label:'Add product',value:''},...rows.filter(r=>r.status==='Active'&&r.prices[d.market]&&!d.lines.some(([s])=>s===r.sku)&&(r.title+' '+r.sku).toLowerCase().includes(q.toLowerCase())).map(r=>({value:r.sku,label:r.title+' · '+r.sku}))]} onValueChange={s=>s&&patch({lines:[...d.lines,[s,1]]})}/>
- {d.lines.map(([s,n],i)=><div key={s} className="toolrow"><label>{s}<input type="number" min={1} max={99} value={n} onChange={e=>patch({lines:d.lines.map((l,j)=>i===j?[s,+e.target.value]:l)})}/></label><button onClick={()=>patch({lines:d.lines.filter((_,j)=>j!==i)})}>Remove</button></div>)}
- <label>Discount code<input maxLength={32} value={d.code} onChange={e=>patch({code:e.target.value})}/></label>
- {bill&&<div className="notice">Subtotal {bill.subtotal} · Discount {bill.discount} · Delivery {bill.shipping} · VAT {bill.vat||0} · Total {markets[d.market]} {bill.total}</div>}
- <p>Drafts do not reserve stock. Configure delivery in Markets before placing orders.</p>
- {error&&<p role="alert">{error}</p>}
- <div className="bar"><button onClick={()=>save({drafts:[...drafts,d]})}>Save draft</button><button className="primary" disabled={demo||!d.lines.length} aria-busy={busy} onClick={run}>{bill?'Place COD order':'Calculate total'}</button></div></fieldset></section>
-}
 function Supply({b,save,rows,market}){
  const [term,find]=useState('')
  const [s,set]=useState({name:'',contact:''})
@@ -142,7 +114,7 @@ export function Business({analytics,rows,cfg,commit,market,api,refresh,demo,tab,
  <p>{low.length} low stock · {open.length} open purchases · {b.drafts.filter(d=>d.market===market).length} draft orders</p>
  {low.map(r=><div key={r.sku} className="line">{r.title} · {r.sku}<b>{r.prices[market].stock} left</b></div>)}
  {open.map(p=><div key={p.id} className="line">{p.sku} · {p.status} · {p.supplier}<b>{p.eta&&p.eta<new Date().toISOString().slice(0,10)?'Overdue ':''}{p.eta}</b></div>)}</section>
- :tab==='Purchasing'?<Supply {...{b,save,rows,market}}/>:tab==='Manual orders'?<Manual {...{rows,market,api,refresh,b,save,demo}}/>:tab==='Reports'&&analytics?<Performance {...{api,market,demo,b,cfg,commit}}/>:tab==='Rewards'?<CampaignDesk {...{analytics,b,save,market,cfg,commit}}/>:tab==='Backups'?<Backups/>:<Rules {...{b,market,save}}/>}</div>
+ :tab==='Purchasing'?<Supply {...{b,save,rows,market}}/>:tab==='Manual orders'?<Manual active={cfg.activeMarkets} key={market} profiles={cfg.profiles} {...{rows,market,api,refresh,b,save,demo}}/>:tab==='Reports'&&analytics?<Performance {...{api,market,demo,b,cfg,commit}}/>:tab==='Rewards'?<CampaignDesk {...{analytics,b,save,market,cfg,commit}}/>:tab==='Backups'?<Backups/>:<Rules {...{b,market,save}}/>}</div>
 }
 const archive='icm-backups-v1'
 function db(){

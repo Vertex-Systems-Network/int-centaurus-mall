@@ -62,6 +62,19 @@ assert.equal((await report('view=summary')).totals[0].n,1)
 assert.equal((await report('view=Customers&q=Person'))[0].n,1)
 assert.equal((await report('view=Orders&market=AE')).length,0)
 assert.equal((await report('view=Orders&status=Cancelled&q=qa1'))[0].details.history[0].status,'Cancelled')
+const contacts=[{email:'new@example.org',name:'Before purchase',market:'AE',note:'Private detail',labels:'VIP'},{email:'qa@example.org',name:'Updated name',market:'KW',note:'',labels:''}]
+await sql`UPDATE icm_catalog SET config=jsonb_set(config,'{profiles}',${JSON.stringify(contacts)}::jsonb) WHERE id=1`
+const firstContacts=await report('view=Customers&segment=none&market=AE')
+assert.equal(firstContacts.length,1)
+assert.equal(firstContacts[0].n,0)
+assert.equal(firstContacts[0].last_order,null)
+assert.equal(JSON.stringify(firstContacts).includes('Private detail'),false)
+const combined=await report('view=Customers&q=Updated')
+assert.equal(combined.length,1)
+assert.equal(combined[0].n,1)
+assert.equal((await report('view=Customers&segment=none&market=KW')).length,0)
+await sql`UPDATE icm_catalog SET config=jsonb_set(config,'{profiles}','[]'::jsonb) WHERE id=1`
+console.log('Independent customer profiles, filters, privacy and history merge passed')
 const tracking={trackingUrl:'https://example.org/track',action:'fulfillment',id:input.id,version:0,note:'Internal',carrier:'Test',tracking:'123'}
 assert.equal((await order('orders',{...tracking,trackingUrl:'javascript:alert(1)'})).status,400)
 assert.equal((await order('orders',tracking)).status,200)

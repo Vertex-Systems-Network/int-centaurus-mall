@@ -43,3 +43,8 @@ export function visible(c,lang){
 export function sourceProduct(x){
  return {kind:'product',group:'sku-'+Array.from(new TextEncoder().encode(x.sku),v=>v.toString(16).padStart(2,'0')).join(''),sku:x.sku,title:x.title,slug:(x.handle||x.sku).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'product',body:x.description||x.title,summary:x.seoDescription||'',seo:x.seoTitle||'',lang:'en'}
 }
+export function formatArticle(value){
+ const text=String(value).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
+ const inline=x=>x.replace(/\*\*([^*\n]+)\*\*/g,'<strong>$1</strong>').replace(/\*([^*\n]+)\*/g,'<em>$1</em>')
+ return text.split('\n').map(line=>line.startsWith('## ')?'<h2>'+inline(line.slice(3))+'</h2>':line.startsWith('- ')?'<div>• '+inline(line.slice(2))+'</div>':'<div>'+inline(line||'&nbsp;')+'</div>').join('')
+}
