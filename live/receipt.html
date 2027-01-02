@@ -1,0 +1,20 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Order service</title>
+<style>body{font:16px/1.6 system-ui;color:#123d30;background:#f7f5ee;margin:6vh auto;padding:20px;max-width:520px}main{background:white;border:1px solid #ddd;border-radius:18px;padding:24px}textarea,button{font:inherit;border-radius:8px;padding:12px;width:100%;box-sizing:border-box;border:1px solid #bbb}button{background:#124532;color:white}a{color:inherit}p{overflow-wrap:anywhere}</style>
+<main><a href="/">← Store · المتجر</a><h1>Order service</h1><h3 dir="rtl">متابعة الطلب</h3><p id="summary">Loading…</p><form hidden><label>Reason · سبب الطلب<textarea maxlength="500" required></textarea></label><button></button></form><p id="message" role="status"></p><small>Keep this private receipt link for 90 days. Requests require store approval. No automatic refunds.</small></main>
+<script>
+const token=location.hash.slice(1),form=document.querySelector('form'),button=document.querySelector('button')
+async function run(submit=false){
+ button.disabled=true
+ try{
+ const r=await fetch('/api/service',{method:'POST',credentials:'omit',headers:{'Content-Type':'application/json'},body:JSON.stringify({token,submit,reason:document.querySelector('textarea').value})})
+ const d=await r.json()
+ if(!r.ok)throw Error(d.error||'Unable to load receipt')
+ document.getElementById('summary').textContent=['#'+token.slice(0,8),d.status,d.carrier,d.tracking,d.state&&(d.target==='Returned'?'Return':'Cancellation')+' · '+d.state].filter(Boolean).join(' · ')
+ form.hidden=!d.target||!!d.state
+ button.textContent=d.target==='Cancelled'?'Request cancellation · طلب إلغاء':'Request return · طلب إرجاع'
+ document.getElementById('message').textContent=submit?'Submitted · تم إرسال الطلب':''
+ }catch(e){document.getElementById('message').textContent=e.message}finally{button.disabled=false}
+}
+form.onsubmit=e=>{e.preventDefault();run(true)}
+run()
+</script></html>

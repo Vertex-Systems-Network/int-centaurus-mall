@@ -1,0 +1,45 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Wholesale orders</title>
+<style>*{box-sizing:border-box}body{background:#f6f5f0;color:#163e31;font:16px/1.5 system-ui;margin:auto;padding:5vw;max-width:900px}main,form{background:white;border-radius:18px;padding:20px;margin:16px auto}label{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 0;border-bottom:1px solid #ebede9;overflow-wrap:anywhere}img{height:64px;width:64px;object-fit:contain}input,button{font:inherit;padding:10px;border:1px solid #cdd8cf;border-radius:8px;min-width:0;max-width:62%}input[type=number]{width:80px;flex:none}button,a{background:#134431;color:white;display:inline-block;padding:12px;cursor:pointer;margin-top:12px}button:disabled{opacity:.5}</style>
+<small>PRIVATE CATALOG · طلبات الجملة</small><h1>Wholesale orders</h1><p id="note" role="status"></p><main hidden><input type="search" placeholder="Search products"><section></section></main><form hidden><h2>Delivery · التوصيل</h2><label>Name<input name="name" required minlength="2"></label><label>Phone<input name="phone" required type="tel"></label><label>City<input name="city" required minlength="2"></label><label>Address<input name="address" required minlength="2"></label><p id="total"></p><button>Calculate total</button></form><div id="result"></div>
+<script>
+const $=s=>document.querySelector(s),token=location.hash.slice(1),id=crypto.randomUUID(),cart=new Map(),form=$('form'),btn=$('button')
+history.replaceState(null,'',location.pathname)
+window.addEventListener('hashchange',()=>{if(location.hash)location.reload()})
+let bill=null,seq=0
+async function api(action,data={}){
+ const r=await fetch('/api/wholesale',{method:'POST',credentials:'omit',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify({action,...data})})
+ const d=await r.json();if(r.status===403){$('main').hidden=form.hidden=true;$('#result').replaceChildren()}
+ if(!r.ok)throw Error(d.error||'Refresh from your private link and check stock.')
+ return d
+}
+function reset(){seq++;bill=null;$('#total').textContent='';btn.textContent='Calculate total'}
+function warn(e){$('#note').textContent=e.message;$('#note').scrollIntoView()}
+api('catalog').then(c=>{
+ $('h1').textContent=c.name
+ $('#note').textContent=c.percent+'% trade discount · '+c.units+' unit minimum · '+c.currency+' · Prices before discount'
+ $('main').hidden=form.hidden=false
+ for(const p of c.items){
+ const row=document.createElement('label'),img=document.createElement('img'),n=document.createElement('input')
+ img.src=p.image;img.alt=''
+ n.type='number';n.min=0;n.max=Math.min(p.stock,99);n.value=0;n.disabled=!p.stock
+ n.oninput=()=>{reset();if(n.valueAsNumber>0)cart.set(p.sku,n.valueAsNumber);else cart.delete(p.sku)}
+ row.append(img,p.title+' · '+p.sku+' · '+p.price,n);$('section').append(row)
+ }
+ $('input[type=search]').oninput=e=>{for(const row of $('section').children)row.style.display=row.textContent.toLowerCase().includes(e.target.value.toLowerCase())?'flex':'none'}
+ form.oninput=reset
+ form.onsubmit=async e=>{
+ e.preventDefault();btn.disabled=true
+ const current=seq,submit=!!bill
+ try{
+ const result=await api(submit?'place':'quote',{id,buyer:Object.fromEntries(new FormData(form)),lines:[...cart],total:bill?.total})
+ if(submit){
+ $('main').hidden=form.hidden=true
+ const link=document.createElement('a');link.href='/receipt#'+result.receipt;link.textContent='COD order received · View private receipt';$('#result').append(link)
+ }else if(seq===current){
+ bill=result;$('#total').textContent='Discount '+bill.discount+' · Delivery '+bill.shipping+' · VAT '+(bill.vat||0)+' · Total '+c.currency+' '+bill.total
+ btn.textContent='Place COD order'
+ }
+ }catch(e){reset();warn(e)}finally{btn.disabled=false}
+ }
+}).catch(warn)
+</script></html>

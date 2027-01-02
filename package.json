@@ -1,0 +1,25 @@
+{
+  "name": "admin",
+  "version": "1.0.0",
+  "description": "",
+  "main": "worker.mjs",
+  "scripts": {
+    "test": "node test.mjs && node test-store.mjs && node test-integrations.mjs && node test-operations.mjs && node test-publishing.mjs",
+    "build": "npm --prefix react run generate && node pack.mjs",
+    "setup": "node --env-file-if-exists=.env.local setup.mjs",
+    "check": "npm test && npm run build"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "type": "commonjs",
+  "dependencies": {
+    "@neondatabase/serverless": "^1.2.2",
+    "flag-icons": "^7.10.0"
+  },
+  "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
+    "esbuild": "0.28.2",
+    "wrangler": "^4.177.0"
+  }
+}
