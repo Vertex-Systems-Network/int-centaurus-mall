@@ -31,6 +31,7 @@ export async function autoTranslate(api,c,rows,prior,old){
 }
 export function Publishing({region,regions,update,initial,section,c,rows,api,onChange,save}){
  const [doc,set]=useState(()=>c.docs.find(x=>x.id===initial&&c.languages.includes(x.lang))||null),[term,search]=useState(''),[status,filter]=useState('All'),[language,choose]=useState('All'),[chosen,to]=useState(''),[busy,wait]=useState(false),[error,notice]=useState(''),[preview,show]=useState(false)
+ const [width,size]=useState('100%')
  const kind=section==='Pages'?'page':section==='Blog'?'post':'product'
  const sources=[...rows.map(sourceProduct),...c.docs.filter(x=>x.id===x.group)]
  const base=sources.find(x=>x.group===doc?.group&&x.lang!==doc?.lang&&c.languages.includes(x.lang))
@@ -78,7 +79,7 @@ export function Publishing({region,regions,update,initial,section,c,rows,api,onC
  wait(true);notice('')
  try{const t=await translate(api,base,doc.lang);patch({title:t.title,body:t.body,seo:t.seo,summary:t.summary,category:t.category,status:'Draft',publishAt:'',sourceStamp:stamp(base)})}catch(e){notice(e.message)}finally{wait(false)}
  }}>Refresh with Google</button></section>}
- {preview?<article dir="auto" className="box workCard storyPreview"><h2 translate="no">{doc.title}</h2>{doc.image&&<img src={doc.image} alt=""/>}<div dangerouslySetInnerHTML={{__html:formatArticle(doc.body)}}/></article>:
+ {preview?<><div className="toolrow">{['390px','768px','100%'].map((w,i)=><button key={w} aria-pressed={width===w} onClick={()=>size(w)}>{['Mobile','Tablet','Desktop'][i]}</button>)}</div><article style={{width,maxWidth:'100%',margin:'auto'}} dir="auto"  className="box workCard storyPreview"><h2 translate="no">{doc.title}</h2>{doc.image&&<img src={doc.image} alt=""/>}<div dangerouslySetInnerHTML={{__html:formatArticle(doc.body)}}/></article></>:
  <div className="workGrid"><div className="workColumn">
  <section className="box workCard"><label>Title<input dir="auto" maxLength={180} value={doc.title} onChange={e=>patch({title:e.target.value,...(!doc.slug||doc.slug===slugify(doc.title)?{slug:slugify(e.target.value)||doc.group.slice(0,12)}:{})})}/></label>
  <label htmlFor="articleText">Content</label>

@@ -1,7 +1,7 @@
 import {countries} from '../../world.mjs'
 import {flagRegion,rtl} from '../../world.mjs'
 import {locale} from './locale-runtime'
-import {Finder,Summary,Schedule,Rates,Stock,Recovery} from './Workspace'
+import {CheckoutTest,Finder,Summary,Schedule,Rates,Stock,Recovery} from './Workspace'
 import {SalesOrder,Contact,Top} from './Sales'
 import {Publishing,Alerts,autoTranslate} from './Publishing'
 import {FileText,Newspaper,Languages as LanguagesIcon,Link2,Mail as MailIcon,Bell,Send} from 'lucide-react'
@@ -833,7 +833,7 @@ return function draw() {
             processQueue([$event]);
           }} onRemove={($event: any) => {
             removeMedia($event);
-          }} onRename={renameMedia} onReplace={replaceMedia} /> : page.value === 'Markets' ? <React.Fragment><Rates key={market.value+rev.value} cfg={copy(config.value)} m={market.value} rows={rows.value} update={rules=>config.value.deliveryRules=rules}/><Exchange cfg={config.value} api={api} ar={isAr.value} /><section className={classes("box")}><h2>{L('Cash on delivery')}</h2><p>{L('Enable only where you can deliver. Set your fee per order. A zero fee means free delivery. Save contact and policy links in Settings first.')}</p>{each(config.value.activeMarkets, m => <div className={classes("bar")}><label className={classes("check")}><input type="checkbox" checked={Object.hasOwn(config.value.shipping, m)} onChange={($event: any) => {
+          }} onRename={renameMedia} onReplace={replaceMedia} /> : page.value === 'Markets' ? <React.Fragment><CheckoutTest key={market.value} rows={copy(rows.value)} cfg={copy(config.value)} m={market.value}/><Rates key={market.value+rev.value} cfg={copy(config.value)} m={market.value} rows={rows.value} update={rules=>config.value.deliveryRules=rules}/><Exchange cfg={config.value} api={api} ar={isAr.value} /><section className={classes("box")}><h2>{L('Cash on delivery')}</h2><p>{L('Enable only where you can deliver. Set your fee per order. A zero fee means free delivery. Save contact and policy links in Settings first.')}</p>{each(config.value.activeMarkets, m => <div className={classes("bar")}><label className={classes("check")}><input type="checkbox" checked={Object.hasOwn(config.value.shipping, m)} onChange={($event: any) => {
                     Object.hasOwn(config.value.shipping, m) ? delete config.value.shipping[m] : config.value.shipping[m] = 0;
                   }} />{L(countries[m])}</label>{Object.hasOwn(config.value.shipping, m) ? <label>{isAr.value ? 'التوصيل' : 'Delivery'} · {markets[m]}<input type="number" min="0" step="any" value={config.value.shipping[m] ?? ""} onChange={($event: any) => {
                     config.value.shipping[m] = $event.target.value === "" ? "" : Number($event.target.value);

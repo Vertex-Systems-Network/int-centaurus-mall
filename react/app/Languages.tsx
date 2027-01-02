@@ -21,7 +21,26 @@ export function Regional({c,change,region,regions,update,button,api,rows,start,e
  const dest=c.languages.includes(target)?target:c.languages[0]
  const data=c.strings?.[dest]||{}
  const write=patch=>change({strings:{...c.strings,[dest]:{...data,...patch}}})
- const keys=labels.filter(k=>k.toLowerCase().includes(term.toLowerCase())).slice(0,10)
+ const [page,turn]=useState(0),[progress,report]=useState('')
+ const stop=React.useRef(false)
+ React.useEffect(()=>()=>{stop.current=true},[])
+ const filtered=labels.filter(k=>k.toLowerCase().includes(term.toLowerCase()))
+ const keys=filtered.slice(page,page+10)
+ const missingLabels=filtered.filter(k=>!data[k])
+ async function batch(){
+ if(!missingLabels.length||!confirm('Send '+missingLabels.length+' missing labels to Google for '+dest+'? Google charges may apply.'))return
+ const updates={}
+ wait(true);msg('');stop.current=false
+ try{
+ for(let i=0;i<missingLabels.length&&!stop.current;i+=10){
+ const values=missingLabels.slice(i,i+10)
+ const response=await api('integrations/translate',{source:'en',target:dest,values})
+ if(response.values?.length!==values.length)throw Error('Incomplete response')
+ values.forEach((k,j)=>updates[k]=response.values[j])
+ report(Object.keys(updates).length+' / '+missingLabels.length)
+ }
+ }catch(e){msg(e.message)}finally{if(Object.keys(updates).length)write(updates);wait(false)}
+ }
  const sources=[...rows.map(sourceProduct),...c.docs.filter(d=>d.group===d.id&&d.kind!=='product')]
  const queue=sources.filter(d=>c.languages.includes(d.lang)&&d.lang!==dest).map(d=>{
  const found=c.docs.find(v=>v.group===d.group&&v.lang===dest)
@@ -30,7 +49,8 @@ export function Regional({c,change,region,regions,update,button,api,rows,start,e
  }).filter(v=>filter==='All'||filter===v.status)
  const [limit,more]=useState(20)
  return <>
- <section className="box stack"><h2>Regional settings</h2>
+ {loading&&<button onClick={()=>stop.current=true}>Stop after this batch</button>}
+ <fieldset disabled={loading} style={{border:0,minWidth:0,padding:0,margin:0,display:"grid",gap:16}}><section className="box stack"><h2>Regional settings</h2>
  <div className="toolrow">
  <WorldSelect title="Default language" items={all} value={c.defaultLanguage} choose={defaultLanguage=>change({defaultLanguage,languages:Array.from(new Set([...c.languages,defaultLanguage])),auto:c.auto.filter(l=>l!==defaultLanguage)})}/>
  <WorldSelect title="Default region" items={regionsList} value={region} choose={update}/>
@@ -47,8 +67,12 @@ export function Regional({c,change,region,regions,update,button,api,rows,start,e
  {queue.slice(0,limit).map(({d,found,status})=><div className="bar" key={d.group}><div><bdi>{d.title}</bdi><small style={{display:"block",marginTop:5}}>{d.kind} · {languages[d.lang]} → {languages[dest]} · {status}</small></div><div className="toolrow">{found?<button onClick={()=>edit(found)}>Review translation</button>:<><button disabled={busy} onClick={()=>start(d,false,dest)}>Manual translation</button><button disabled={busy} onClick={()=>start(d,true,dest)}>Google Translate</button></>}</div></div>)}
  {limit<queue.length&&<button onClick={()=>more(limit+20)}>Load more</button>}
  <details><summary>Admin interface translations</summary>
- <input type="search" placeholder="Search English labels" value={term} onChange={e=>search(e.target.value)}/>
- <p>Showing up to ten labels. Google fills empty fields only.</p>
+ <input type="search" placeholder="Search English labels" value={term} onChange={e=>{turn(0);search(e.target.value)}}/>
+ <div className="toolrow"><button disabled={!page} onClick={()=>turn(page-10)}>Previous</button>
+ <strong>{filtered.length?page+1:0}–{Math.min(page+10,filtered.length)} / {filtered.length}</strong>
+ <button disabled={page+10>=filtered.length} onClick={()=>turn(page+10)}>Next</button>
+ {dest!=='en'&&c.languages.includes('en')&&<button disabled={loading||!missingLabels.length} onClick={batch}>Translate all missing labels ({missingLabels.length})</button>}
+ <span role="status">{progress}</span></div>
  {keys.map(k=><label key={k} translate="no">{k}<input dir="auto" maxLength={1000} value={data[k]||''} onChange={e=>write({[k]:e.target.value})}/></label>)}
  {err&&<p role="alert">{err}</p>}
  <div className="toolrow">{dest!=='en'&&c.languages.includes('en')&&<button disabled={loading} aria-busy={loading} onClick={async()=>{
@@ -56,5 +80,5 @@ export function Regional({c,change,region,regions,update,button,api,rows,start,e
  if(!missing.length)return
  wait(true);msg('')
  try{const r=await api('integrations/translate',{source:'en',target:dest,values:missing});write(Object.fromEntries(missing.map((k,i)=>[k,r.values[i]])))}catch(e){msg(e.message)}finally{wait(false)}
- }}>Translate empty labels</button>}{button}</div></details></section></>
+ }}>Translate empty labels</button>}{button}</div></details></section></fieldset></>
 }

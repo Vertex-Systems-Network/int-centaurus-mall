@@ -9,6 +9,12 @@ function download(data,name){
  el.download=name.endsWith('.xml')?name:name+'.json';el.click();setTimeout(()=>URL.revokeObjectURL(el.href),1500)
 }
 const tips={
+tiktokSpend:"Authorize reporting for the advertiser in TikTok Business API and enter its numeric ID and access token.",
+
+googleSpend:"Enter numeric customer and manager IDs without hyphens. Use - for direct access. Use a developer token and OAuth credentials with Google Ads access.",
+
+metaSpend:"Enter the numeric ad account ID without act_ and a token with ads_read access.",
+
  shippo:'Create a Shippo API token and enter your sender address. Save verifies the token and starts tracking. Test with a test token first. COD collection is separate.',
  payments:'Stripe · Set secret key and signing secret, then register /api/integrations/webhook for checkout.session.completed and checkout.session.expired. Use test mode first. Card checkout is optional for AE, SA and QA.',
  renewal:'Use the client secret from the same Google web OAuth client as the Drive ID. Add your exact site origin followed by /api/drive-return to Authorized redirect URIs. Save credentials, then open Media and connect once.',
@@ -52,6 +58,7 @@ export function Connections({api,market,rev,demo,refresh,onRevision,onFeatures,g
  {status&&Object.entries(tips).filter(([k])=>selected===k&&(k==="backups"||status.connections[k]?.enabled)).map(([k,text])=><section className="box toolkit" key={k}>
  <div className="bar"><h2>{k.toUpperCase()}</h2><span className="chip">{status.missing[k].length?'Setup required':'Configured'}</span></div>
  <p>{text}</p>{k!=="backups"&&<p>Configured means keys are present. Verify the connection in test mode before going live.</p>}<small style={{overflowWrap:'anywhere'}}> {status.missing[k].join(' · ')}</small>
+ {['metaSpend','tiktokSpend','googleSpend','translate'].includes(k)&&!status.missing[k].length&&<ProviderStatus key={k} id={k} api={api}/>}
  {status.connections[k]&&<Credentials provider={k} connection={status.connections[k]} run={run}/>}
  {['meta','google','tiktok'].includes(k)&&<div className="bar"><a href={'/feeds/'+k+'.csv?market='+market}>Download {market} feed</a>
  <button disabled={!!status.missing[k].length} onClick={()=>confirm('Submit active products to '+k+'?')&&run('sync',{provider:k,market,start:cursor[k]||0})}>{cursor[k]?'Next batch':'Sync inventory'}</button></div>}
@@ -93,4 +100,20 @@ export function Dispatch({api,order,refresh}){
  {d.filing?<p>{d.filing.status} · {d.filing.reference}</p>:links.invoice&&<button onClick={()=>confirm('Submit buyer and order to the configured invoicing gateway?')&&run('invoice')}>Submit invoice</button>}
  {r.message&&<p>{r.message}</p>}
  </fieldset></details>
+}
+
+function ProviderStatus({id,api}){
+ const [info,show]=useState(null),[error,warn]=useState(''),[busy,wait]=useState(false)
+ const isTranslation=id==='translate'
+ async function check(refresh){
+ wait(true);warn('')
+ try{show(await api(isTranslation?'integrations/translation-check':'integrations/spend?id='+id,refresh&&!isTranslation?{}:undefined))}
+ catch(e){warn(e.message)}finally{wait(false)}
+ }
+ useEffect(()=>{if(!isTranslation)check(false)},[id])
+ return <section className="box stack">
+ {info&&!info.pending&&(isTranslation?<><strong>Supported active languages</strong><bdi>{info.supported.join(', ')}</bdi><small>Manual translation required</small><bdi>{info.missing.join(', ')||'—'}</bdi></>:<><h3>{new Intl.NumberFormat(undefined,{style:'currency',currency:info.currency}).format(info.amount)}</h3><p>{info.since} — {info.until} · {new Date(info.at).toLocaleString()}</p></>)}
+ {!isTranslation&&<small>Account total in source currency. Updated daily. Campaign budgets stay separate.</small>}
+ {error&&<p role="alert">{error}</p>}
+ <button disabled={busy} aria-busy={busy} onClick={()=>check(true)}>{isTranslation?'Check language support':'Sync ad spend'}</button></section>
 }

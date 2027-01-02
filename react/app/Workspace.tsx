@@ -1,3 +1,5 @@
+import {quote} from '../../commerce.mjs'
+import {delivery} from '../../workspace.mjs'
 import {wallTime,utcTime} from '../../regional.mjs'
 import React,{useEffect,useState} from 'react'
 import {UiSelect} from './runtime'
@@ -56,4 +58,26 @@ export function Recovery({api}){
  const [list,set]=useState([]),[cursor,next]=useState(''),[status,say]=useState('')
  async function load(c=''){say('Loading…');try{const r=await api('integrations/recovery?cursor='+encodeURIComponent(c));set([...(c?list:[]),...r.entries]);next(r.cursor);say(r.entries.length?'':'No reminders in this batch')}catch(e){say(e.message)}}
  return <details className="box toolkit"><summary>Cart and checkout recovery</summary><small>Only reminders requested by subscribers appear here. Purchases are checked before sending.</small><button onClick={()=>load()}>Refresh reminders</button>{status}{list.map((r,i)=><div key={i} className="bar"><b>{r.stage==='cart'?'Cart':'Checkout'}</b><span>{r.market} · {new Date(r.at).toLocaleString()}</span>{r.lines?.map(([s,n])=>s+' × '+n).join(', ')}</div>)}{cursor&&<button onClick={()=>load(cursor)}>Next</button>}</details>
+}
+
+export function CheckoutTest({rows,cfg,m}){
+ const [city,location]=useState(''),[sku,pick]=useState(''),[units,set]=useState(1)
+ const possible=rows.filter(r=>r.status==='Active'&&r.prices[m]?.stock>0)
+ const missing=[!cfg.activeMarkets.includes(m)&&'Activate market',!possible.length&&'Add an active product with stock',cfg.shipping[m]==null&&'Set a delivery fee',(!cfg.email||!cfg.privacy||!cfg.returns||!cfg.shippingPolicy)&&'Complete contact and policy links',markets[m]==='XXX'&&'No settlement currency'].filter(Boolean)
+ const input={market:m,buyer:{city},lines:[[sku,units]]}
+ let result,err
+ if(sku&&!missing.length){
+ try{
+ const q=quote(input,structuredClone(rows),cfg)
+ const zone=delivery(cfg,input,rows,q.lines)
+ result=zone?.block||zone?.limit&&q.total>zone.limit?'COD unavailable':markets[m]+' '+q.total
+ }catch(e){err=e.message}
+ }
+ return <section className="box workCard"><h2>Checkout simulator</h2>
+ <p>Local price and COD check only. No order, stock change or payment.</p>
+ {missing.length?missing.map(x=><p key={x}>{x}</p>):<div className="toolrow">
+ <label>Product<UiSelect value={sku} items={[{value:'',label:'Choose product'},...possible.map(r=>({value:r.sku,label:r.title+' · '+r.sku}))]} onValueChange={pick}/></label>
+ <label>City<input value={city} onChange={e=>location(e.target.value)}/></label>
+ <label>Units<input type="number" min="1" max="99" value={units} onChange={e=>set(+e.target.value)}/></label>
+ <strong role="status">{err||result}</strong></div>}</section>
 }

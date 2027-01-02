@@ -96,7 +96,7 @@ Use Admin interface translations for registered labels. Search English source la
 
 ### Marketing experiments
 
-Automatic subject selection is off by default. Enable it for an email flow with a second subject. Selection examines up to 1,000 recorded trial sends per experiment, waits for at least 100 per arm aged one day and requires a two percentage point click rate lead. The decision lasts 90 days. Editing subject or body starts a separate experiment. This is a click-based rule, not a statistical significance test. Advertising spend remains a manual entry.
+Automatic subject selection is off by default. Enable it for an email flow with a second subject. Selection examines up to 1,000 recorded trial sends per experiment, waits for at least 100 per arm aged one day and requires a two percentage point click rate lead. The decision lasts 90 days. Editing subject or body starts a separate experiment. This is a click-based rule, not a statistical significance test. Campaign-level budgets remain manual. Account spend is available through separate reporting add-ons.
 
 Alerts enables a permission button in the store footer. Visitors must choose to subscribe. Push uses the private vault and scheduled worker, sending a latest-update notification in batches of ten. A newer publication can replace an outstanding batch. Browsers may block or delay notifications. Use Check delivery status to see accepted and failed service requests. Turning alerts off stops processing future updates. Visitors can also revoke permission in their browser settings.
 
@@ -120,3 +120,11 @@ Languages has separate searchable lists for default language, default region, st
 Markets and currencies supports country and currency search. Keep the markets you actually serve enabled. Existing stores keep their saved selection. A region alone does not configure shipping, tax, payment processing or carrier coverage. Add per-market product prices, inventory, policy links and a delivery fee before accepting orders. Enter prices manually when rates are missing. Antarctica has no assigned currency and checkout is disabled there. Online payment restrictions still apply.
 
 The data snapshot uses Debian iso-codes, ICU 76, and zoneinfo. See ISO-NOTICE.txt and ISO-LICENSE.txt. Regenerate with python world-data.py on a compatible system and review currency exceptions in world.mjs before releasing. Run node test-world.mjs in addition to npm test.
+
+### Reporting and launch checks
+
+Use Add-on marketplace to install one spend add-on per advertising network. Activate the add-on, open its setup guide and save reporting credentials in the private vault. Meta requires an ad account ID and token with ads_read. Google Ads requires a developer token, numeric customer ID, OAuth client and refresh credentials. For direct access enter - for manager ID. TikTok requires advertiser ID and reporting access. Catalog credentials are separate. Use Sync ad spend to check the account and compare the same dates with the source dashboard. The scheduler requests the previous 30 complete date labels daily, using UTC for the date range. Providers can apply account time zones. Reports retain the original currency, with no cross-account conversion or attribution to email flows. Last successful results expire after 35 days. Review the report timestamp if access expires. Changing credentials isolates the previous cached report.
+
+Google Translate settings can check supported active language codes without translating store content. In Languages, search interface labels, review the count and select Translate all missing labels to send the filtered subset in groups of ten. Provider billing may apply. Stop after this batch retains completed results for review. Save settings before leaving the page.
+
+In Markets and currencies, the simulator uses current draft settings, market, SKU, quantity and city for a local COD quote. It does not call carriers, process payments or validate tax obligations. Run node test-spend.mjs for fixture-based provider checks. Run browser-reporting.py against local-test.mjs for interface checks.

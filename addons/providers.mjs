@@ -1,6 +1,12 @@
 import shippo from './shippo.mjs'
 export const shipping=[shippo]
 export const requirements={
+tiktokSpend:["TIKTOK_ADVERTISER_ID", "TIKTOK_ADS_TOKEN"],
+
+googleSpend:["ADS_CUSTOMER_ID", "ADS_DEVELOPER_TOKEN", "ADS_CLIENT_ID", "ADS_CLIENT_SECRET", "ADS_REFRESH_TOKEN", "ADS_MANAGER_ID"],
+
+metaSpend:["META_AD_ACCOUNT", "META_ADS_TOKEN"],
+
  analytics:[],visitors:[],
  payments:['STRIPE_SECRET_KEY','STRIPE_WEBHOOK_SECRET'],
  renewal:['DRIVE_OAUTH_SECRET'],

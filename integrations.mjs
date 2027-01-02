@@ -1,3 +1,4 @@
+import {report as spendReport,providers as spendProviders} from './addons/spend.mjs'
 import {discuss} from './discussion.mjs'
 import {canTranslate} from './regional.mjs'
 import {scheduledRelease} from './workspace.mjs'
@@ -321,6 +322,10 @@ export async function jobs(sql,env){
  env=await serviceEnv(sql,env)
  const kv=env.ICM_VAULT,errors=[]
  async function run(name,fn){try{await fn()}catch{errors.push(name)}}
+ for(const id of spendProviders)if(env.links[id]?.enabled&&env.links[id].ref&&ready(env,id)){
+ const key='spend-run/'+id+'/'+new Date().toISOString().slice(0,10)
+ await run(id,async()=>{if(!await kv.get(key)){await kv.put(key,'1',{expirationTtl:172800});await spendReport(id,env,request,true)}})
+ }
  await run('scheduled publishing',()=>scheduledRelease(sql,env))
  await run('browser alerts',()=>pushBatch(env))
  if(!await kv.get('daily/'+new Date().toISOString().slice(0,10)))await run('backup',async()=>{
@@ -425,6 +430,20 @@ export async function integration(req,env,sql){
  return json({entries,cursor:list.list_complete?'':list.cursor})
  }
  if(route==='alerts'&&req.method==='GET')return json({result:await unseal(env,'webpush/result'),queued:!!await kv.get('webpush/batch')})
+ if(route==='spend'&&['POST','GET'].includes(req.method)){
+ const id=url.searchParams.get('id')
+ if(!spendProviders.includes(id)||!ready(env,id))return json({error:'Install, activate and configure this provider.'},409)
+ try{return json(await spendReport(id,env,request,req.method==='POST'))}catch{return json({error:'Report unavailable. Check credentials, reporting permissions and account activity.'},502)}
+ }
+ if(route==='translation-check'&&req.method==='GET'){
+ if(!env.TRANSLATE_API_KEY)return json({error:'Save a Google Translate key first.'},409)
+ try{
+ const result=await request('https://translation.googleapis.com/language/translate/v2/languages?target=en',{headers:{'X-Goog-Api-Key':env.TRANSLATE_API_KEY}})
+ const [row]=await sql`SELECT config->'publishing' AS pub FROM icm_catalog WHERE id=1`
+ const supported=new Set(result.data.languages.map(x=>x.language))
+ return json({supported:(row?.pub?.languages||['en','ar']).filter(x=>supported.has(x)),missing:(row?.pub?.languages||['en','ar']).filter(x=>!supported.has(x))})
+ }catch{return json({error:'Check Cloud Translation API, billing and key restrictions.'},502)}
+ }
  if(route==='translate'&&req.method==='POST'){
  if(!env.TRANSLATE_API_KEY)return json({error:'Enable Google Translate and save its API key in Marketplace.'},409)
  const {source,target,values}=await req.json()

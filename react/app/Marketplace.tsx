@@ -6,6 +6,12 @@ import React,{useState,useEffect} from 'react'
 import {UiSelect} from './runtime'
 import {ChartColumn,Users,Truck,CreditCard,Mail,ShoppingBag,Receipt,Database} from 'lucide-react'
 const catalog=[
+ ['tiktokSpend','TikTok Ads spend','Marketing',ChartColumn,'Read account spend for the last 30 complete days.'],
+
+ ['googleSpend','Google Ads spend','Marketing',ChartColumn,'Read account spend for the last 30 complete days.'],
+
+ ['metaSpend','Meta Ads spend','Marketing',ChartColumn,'Read account spend for the last 30 complete days.'],
+
  ['analytics','Sales analytics','Insights',ChartColumn,'Order values, monthly performance and campaign attribution.'],
  ['visitors','Visitor tracking','Insights',Users,'Consent-based journeys, session funnel and custom events.'],
  ['shippo','Shippo','Fulfillment',Truck,'Rates, shipping labels and tracking. Manual shipping stays available until verification.'],
