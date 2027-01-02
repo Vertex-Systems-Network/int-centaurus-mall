@@ -52,7 +52,7 @@ export function design(input,strict=false){
  check(Array.isArray(b)&&b.length===productBlocks.length&&productBlocks.every(k=>b.includes(k)),'Check product blocks.');d.blocks=b.slice()
  d.sections=list(input.sections??d.sections,32).map(raw=>{
  const v={...section(),...raw},type=choice(v.type,sectionTypes)
- const mk=list(v.markets,6).map(k=>choice(k,Object.keys(markets)))
+ const mk=list(v.markets,Object.keys(markets).length).map(k=>choice(k,Object.keys(markets)))
  const out={type,visible:!!v.visible,markets:[...new Set(mk)],title:pair(v.title),copy:pair(v.copy,4000),button:pair(v.button),image:safeLink(v.image,true),href:safeLink(v.href),source:choice(v.source,shelfSources),filter:str(v.filter,1300),limit:integer(v.limit,1,48),reverse:!!v.reverse}
  if(strict&&out.visible){
  if(['Text','FAQ','Banner'].includes(type))check([...out.title,...out.copy,out.image].some(Boolean),'Complete or hide empty sections.')

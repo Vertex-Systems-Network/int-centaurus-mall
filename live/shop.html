@@ -15,8 +15,9 @@ if(source&&/^[a-z0-9_-]{2,60}$/.test(source))sessionStorage.setItem('icm-attribu
 campaign=sessionStorage.getItem('icm-attribution')||''}catch{}
 const {preview,previewBag,theme,slug,selectedCollection,currencies,items,market,ar,sku,brandInfo,fee}=@@DATA@@
 const $=s=>document.getElementById(s),t=(en,arabic)=>ar?arabic:en,esc=v=>String(v??'').replace(/[&<>"']/g,x=>'&#'+x.charCodeAt(0)+';')
-const markets={AE:['AED','United Arab Emirates','الإمارات'],SA:['SAR','Saudi Arabia','السعودية'],QA:['QAR','Qatar','قطر'],KW:['KWD','Kuwait','الكويت'],BH:['BHD','Bahrain','البحرين'],OM:['OMR','Oman','عُمان']}
-const name=m=>markets[m][ar?2:1],currency=markets[market][0],money=v=>'<bdi>'+currency+' '+v.toFixed(['KW','BH','OM'].includes(market)?3:2)+'</bdi>'
+const regionNames=['en','ar'].map(l=>new Intl.DisplayNames([l],{type:'region'}))
+const markets=Object.fromEntries(Object.entries(brandInfo.codes).map(([m,c])=>[m,[c,...regionNames.map(n=>n.of(m)||m)]]))
+const name=m=>markets[m][ar?2:1],currency=markets[market][0],money=v=>'<bdi>'+currency+' '+v.toFixed(brandInfo.digits)+'</bdi>'
 const locale=brandInfo.lang||'en',bases=brandInfo.paths||{product:'products',page:'pages'}
 const url=(code='',m=market,a=locale)=>(code?'/'+bases.product+'/'+encodeURIComponent(byId.get(code)?.handle||code):'/')+'?market='+m+'&lang='+(typeof a==='boolean'?(a?'ar':'en'):a)
 const svg=d=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+d+'"/></svg>',heart=svg('M12 21 3 12C-3 4 7 0 12 7C17 0 27 4 21 12Z'),bag=svg('M4 7h16l1 15H3L4 7M8 9V6a4 4 0 018 0v3')
@@ -245,7 +246,7 @@ function renderLayout(){
  }
 }
 function marketTiles(){
- return '<div class=country>'+Object.keys(currencies).map(m=>'<a class="'+(m===market?'current':'')+'" href="'+url('',m)+'"><small>'+flag(m)+displayCurrency(m)+'</small><strong>'+name(m)+'</strong></a>').join('')+'</div>'
+ return '<div class=country>'+Object.keys(currencies).map(m=>'<a class="'+(m===market?'current':'')+'" href="'+url('',m)+'"><small>'+flag(m)+esc(name(m))+' · '+displayCurrency(m)+'</small><strong>'+name(m)+'</strong></a>').join('')+'</div>'
 }
 function decorateProduct(){
  const p=byId.get(sku),box=document.querySelector('.pdp .stack')
@@ -301,7 +302,7 @@ function draw(){
 }
 function home(){
  const first=items.find(p=>p.stock)||items[0]
- if(!first){$('main').innerHTML='<div class=banner><div class=copy><small>✦　'+business+'</small><h1>'+t('Discover more.<br><em>Coming soon.</em>','اكتشف المزيد.<br><em>قريباً.</em>')+'</h1><p>'+t('We’re preparing our collection for ','نستعد لإطلاق مجموعتنا في ')+name(market)+'.</p><a href="#markets" class=action>'+t('Choose your market ↓','اختر بلدك ↓')+'</a></div><div class=art><div class=seal></div></div></div><section id=markets><h2>'+t('Shop by market','تسوّق حسب البلد')+'</h2><div class=country>'+Object.keys(currencies).map(m=>'<a class="'+(m===market?'current':'')+'" href="'+url('',m)+'"><small>'+flag(m)+displayCurrency(m)+'</small><strong>'+name(m)+'</strong></a>').join('')+'</div></section>';return}
+ if(!first){$('main').innerHTML='<div class=banner><div class=copy><small>✦　'+business+'</small><h1>'+t('Discover more.<br><em>Coming soon.</em>','اكتشف المزيد.<br><em>قريباً.</em>')+'</h1><p>'+t('We’re preparing our collection for ','نستعد لإطلاق مجموعتنا في ')+name(market)+'.</p><a href="#markets" class=action>'+t('Choose your market ↓','اختر بلدك ↓')+'</a></div><div class=art><div class=seal></div></div></div><section id=markets><h2>'+t('Shop by market','تسوّق حسب البلد')+'</h2><div class=country>'+Object.keys(currencies).map(m=>'<a class="'+(m===market?'current':'')+'" href="'+url('',m)+'"><small>'+flag(m)+esc(name(m))+' · '+displayCurrency(m)+'</small><strong>'+name(m)+'</strong></a>').join('')+'</div></section>';return}
  $('main').innerHTML='<div class=banner><div class=copy><small>✦　'+t('Featured','مختاراتنا')+'</small><h1>'+t('Discover more.<br><em>Shop globally.</em>','اكتشف المزيد.<br><em>تسوّق عالمياً.</em>')+'</h1><p>'+esc(first.title)+'　'+price(first)+'</p><a class=action href="'+url(first.sku)+'">'+t('View product →','عرض المنتج ←')+'</a></div><a style="height:100%" href="'+url(first.sku)+'">'+photo(first,0,'cover')+'</a></div><section><div class=spread><h2>'+t('Explore the collection','تصفّح المجموعة')+'</h2><span id=count></span></div><div class=toolbar><input type=search id=search placeholder="'+t('Search products or brands','بحث عن منتج أو علامة')+'" oninput="draw()"><select id=category onchange="draw()"><option value="">'+t('All categories','كل الفئات')+'</option>'+unique(items.map(p=>p.category)).map(c=>'<option>'+esc(c)+'</option>').join('')+'</select><select id=sort onchange="draw()"><option>'+t('Featured','المميزة')+'</option><option>'+t('Price · low to high','السعر تصاعدياً')+'</option><option>'+t('Price · high to low','السعر تنازلياً')+'</option></select></div>'+(tags.length?'<div class=tags>'+[t('All','الكل'),...tags].map((v,i)=>'<button onclick="tag=tags['+(i-1)+']||\'\';draw()">'+esc(v)+'</button>').join('')+'</div>':'')+'<div class=grid id=cards></div></section>'
 }
 function product(){
@@ -382,8 +383,8 @@ document.addEventListener('keydown',e=>{
  }
 })
 const displayCurrency=m=>'<span>'+esc(currencies[m][ar?1:0])+'</span> <bdi>'+markets[m][0]+'</bdi>'
-const languageMenu=switcher('languages',t('Language','اللغة'),flag(ar?'sa':'gb')+'<bdi>'+locale.toUpperCase()+'</bdi>',Object.entries(brandInfo.locales||{en:'English',ar:'العربية'}).map(([l,label])=>'<a aria-current="'+(l===locale)+'" href="'+(slug?'/'+bases.page+'/'+encodeURIComponent(slug)+'?market='+market+'&lang='+l:url(sku||'',market,l))+'">'+(l==='ar'||l==='en'?flag(l==='ar'?'sa':'gb'):'')+'<bdi>'+l.toUpperCase()+'</bdi> '+esc(label)+'</a>').join(''))
-const currencyMenu=switcher('currencies',t('Currency and market','العملة والبلد'),flag(market)+displayCurrency(market),Object.keys(currencies).map(m=>'<a aria-current="'+(m===market)+'" href="'+url(sku||'',m)+'">'+flag(m)+displayCurrency(m)+'</a>').join(''))
+const languageMenu=switcher('languages',t('Language','اللغة'),(brandInfo.flags[locale]?flag(brandInfo.flags[locale]):'')+'<bdi>'+locale.toUpperCase()+'</bdi>',Object.entries(brandInfo.locales||{en:'English',ar:'العربية'}).map(([l,label])=>'<a aria-current="'+(l===locale)+'" href="'+(slug?'/'+bases.page+'/'+encodeURIComponent(slug)+'?market='+market+'&lang='+l:url(sku||'',market,l))+'">'+(brandInfo.flags[l]?flag(brandInfo.flags[l]):'')+'<bdi>'+l.toUpperCase()+'</bdi> '+esc(label)+'</a>').join(''))
+const currencyMenu=switcher('currencies',t('Currency and market','العملة والبلد'),flag(market)+displayCurrency(market),Object.keys(currencies).map(m=>'<a aria-current="'+(m===market)+'" href="'+url(sku||'',m)+'">'+flag(m)+esc(name(m))+' · '+displayCurrency(m)+'</a>').join(''))
 $('nav').innerHTML=languageMenu+currencyMenu+'<button id=saved aria-label="'+t('Wishlist','المفضلة')+'" onclick="drawer(true)"></button><button id=basket aria-label="'+t('Bag','الحقيبة')+'" onclick="drawer(false)"></button>'
 if(!preview)document.cookie='icm_pref='+market+'-'+locale+'; Path=/; Max-Age=31536000; SameSite=Lax; Secure'
 function pending(b,on){b.classList.toggle('spinning',on);b.setAttribute('aria-busy',String(on))}

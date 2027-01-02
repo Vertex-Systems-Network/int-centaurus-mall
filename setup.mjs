@@ -1,3 +1,4 @@
+import {markets} from './world.mjs'
 import {readFileSync,existsSync} from 'node:fs'
 import {spawnSync} from 'node:child_process'
 import {neon} from '@neondatabase/serverless'
@@ -15,9 +16,9 @@ function wrangler(args,input){
 async function run(){
  const project=process.env.PAGES_PROJECT||await ask('New Pages project slug')
  const name=process.env.STORE_NAME||await ask('Store name')
- const market=process.env.DEFAULT_MARKET||await ask('Default market AE / SA / KW / QA / BH / OM')
- if(!/^[a-z0-9][a-z0-9-]{1,55}[a-z0-9]$/.test(project)||!name||!['AE','SA','KW','QA','BH','OM'].includes(market))throw Error('Check the project, store name and market.')
- const config=settings({name,defaultMarket:market})
+ const market=process.env.DEFAULT_MARKET||await ask('Default market (two-letter country code)')
+ if(!/^[a-z0-9][a-z0-9-]{1,55}[a-z0-9]$/.test(project)||!name||!Object.hasOwn(markets,market))throw Error('Check the project, store name and market.')
+ const config=settings({name,defaultMarket:market,activeMarkets:[market]})
  if(!existsSync('dist/_worker.js'))throw Error('Run npm run build first.')
  if(check){console.log('Setup inputs and bundle checked. No cloud resources changed.');return}
  const {DATABASE_URL,ADMIN_KEY}=process.env

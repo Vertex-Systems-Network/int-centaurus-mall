@@ -3,7 +3,17 @@ import {UiSelect} from './runtime'
 import {languages,sourceProduct} from '../../publishing.mjs'
 import {stamp} from '../../regional.mjs'
 import {labels} from './locale-runtime'
-const zones=Array.from(new Set(['UTC','Asia/Dubai','Asia/Riyadh','Asia/Qatar','Asia/Bahrain','Asia/Kuwait','Asia/Muscat',...Intl.supportedValuesOf('timeZone')]))
+import {WorldSelect} from './WorldSelect'
+import {countries,markets} from '../../world.mjs'
+import timeZones from '../../zones.json'
+const zones=Array.from(new Set(['UTC',...timeZones,...Intl.supportedValuesOf('timeZone')])).sort().map(value=>({value,label:value.replaceAll('_',' ')}))
+const names=new Intl.DisplayNames(['en'],{type:'language',fallback:'none'})
+const all=Object.entries(languages).map(([value,name])=>{
+ let english
+ try{english=names.of(value)}catch{}
+ return {value,label:name+' · '+value,search:english}
+}).sort((a,b)=>a.label.localeCompare(b.label))
+const regionsList=Object.entries(countries).map(([value,name])=>({value,label:name+' · '+value+' · '+markets[value],flag:'/flags/'+value.toLowerCase()+'.svg'})).sort((a,b)=>a.label.localeCompare(b.label))
 const options=a=>a.map(value=>({value,label:languages[value]}))
 export function Regional({c,change,region,regions,update,button,api,rows,start,edit,busy}){
  const [term,search]=useState(''),[filter,show]=useState('All'),[err,msg]=useState(''),[loading,wait]=useState(false)
@@ -21,11 +31,15 @@ export function Regional({c,change,region,regions,update,button,api,rows,start,e
  const [limit,more]=useState(20)
  return <>
  <section className="box stack"><h2>Regional settings</h2>
- <div className="toolrow"><label>Default language<UiSelect items={options(c.languages)} value={c.defaultLanguage} onValueChange={defaultLanguage=>change({defaultLanguage,auto:c.auto.filter(l=>l!==defaultLanguage)})}/></label>
- <label>Default region<UiSelect items={regions} value={region} onValueChange={update}/></label>
- <label>Store time zone<UiSelect items={zones} value={c.timeZone} onValueChange={timeZone=>change({timeZone})}/></label></div>
+ <div className="toolrow">
+ <WorldSelect title="Default language" items={all} value={c.defaultLanguage} choose={defaultLanguage=>change({defaultLanguage,languages:Array.from(new Set([...c.languages,defaultLanguage])),auto:c.auto.filter(l=>l!==defaultLanguage)})}/>
+ <WorldSelect title="Default region" items={regionsList} value={region} choose={update}/>
+ <WorldSelect title="Store time zone" items={zones} value={c.timeZone} choose={timeZone=>change({timeZone})}/></div>
+ <small>Choosing a default also activates it. Set shipping and product prices before accepting orders.</small>
  <h3>Active languages</h3><small>Inactive translations are kept and hidden. Save changes before using Google.</small>
- <div className="toolrow">{Object.keys(languages).map(l=><label className="check" key={l}><input type="checkbox" disabled={l===c.defaultLanguage} checked={c.languages.includes(l)} onChange={e=>change({languages:e.target.checked?[...c.languages,l]:c.languages.filter(v=>v!==l),auto:c.auto.filter(v=>v!==l)})}/><bdi>{languages[l]}</bdi></label>)}</div>
+ <WorldSelect title="Add language" items={all.filter(x=>!c.languages.includes(x.value))} value="" choose={v=>{change({languages:[...c.languages,v]});to(v)}}/>
+ <div className="toolrow">{c.languages.map(l=><label className="check" key={l}><input type="checkbox" disabled={l===c.defaultLanguage} checked onChange={()=>change({languages:c.languages.filter(v=>v!==l),auto:c.auto.filter(v=>v!==l)})}/><bdi>{languages[l]}</bdi></label>)}</div>
+ <small>Manual translation is available for all listed languages. Google support depends on the language pair.</small>
  <h3>Google auto-translation</h3><p>New products, pages and posts in the default language create review drafts. Google Cloud charges may apply. Existing translations are never overwritten automatically.</p>
  <div className="toolrow">{c.languages.filter(l=>l!==c.defaultLanguage).map(l=><label className="check" key={l}><input type="checkbox" checked={c.auto.includes(l)} onChange={e=>change({auto:e.target.checked?[...c.auto,l]:c.auto.filter(v=>v!==l)})}/><bdi>{languages[l]}</bdi></label>)}{button}</div></section>
  <section className="box stack"><h2>Translation dashboard</h2>

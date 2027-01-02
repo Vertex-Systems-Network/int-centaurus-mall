@@ -1,6 +1,6 @@
 import {checkExtra} from './advanced.mjs'
-export const markets={AE:'AED',SA:'SAR',QA:'QAR',KW:'KWD',BH:'BHD',OM:'OMR'}
-export const digits=m=>['KW','BH','OM'].includes(m)?3:2
+import {markets,digits} from './world.mjs'
+export {markets,digits}
 export function validate(rows){
  if(!Array.isArray(rows)||rows.length>2000)throw Error('Limit 2,000 SKUs per catalogue.')
  const seen=new Set(),paths=new Set()

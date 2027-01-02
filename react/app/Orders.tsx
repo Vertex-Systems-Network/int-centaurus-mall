@@ -1,3 +1,4 @@
+import {countries} from '../../world.mjs'
 import {ArrowLeft as IconBack,ArrowRight as IconNext} from 'lucide-react'
 import {ShippingPanel} from './Shipping'
 import {Dispatch} from './Connections'
@@ -110,9 +111,9 @@ return function draw() {
         }} /><UiSelect value={market.value ?? ""} aria-label={l('Market')} items={[{
           value: '',
           label: tr('All markets', 'كل الأسواق')
-        }, ...Object.keys(markets).map(value => ({
+        }, ...(props.cfg?.activeMarkets||Object.keys(markets)).map(value => ({
           value,
-          label: markets[value]
+          label: countries[value]+' · '+markets[value]
         }))]} onValueChange={($event: any) => {
           market.value = $event;
         }} />{customers.value ? <UiSelect value={segment.value ?? ""} aria-label={l('Customers')} items={[{

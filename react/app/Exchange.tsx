@@ -1,3 +1,4 @@
+import {countries} from '../../world.mjs'
 import {ArrowUpRight as IconOut} from 'lucide-react'
 import {markets} from '../../shared.mjs'
 import {currencies} from '../../locale.mjs'
@@ -15,7 +16,8 @@ const active=computed<string[]>(()=>props.cfg.activeMarkets)
 const base=ref(props.cfg.defaultMarket),amount=ref(100),table=ref<any>(),error=ref(''),loading=ref(false)
 const value=computed(()=>props.product?props.product.prices[base.value]?.price:amount.value)
 const valid=computed(()=>Number.isFinite(value.value)&&value.value>0&&table.value&&Date.now()-table.value.at<72*3600000)
-const targets=computed(()=>active.value.filter(m=>m!==base.value))
+const query=ref('')
+const targets=computed(()=>active.value.filter(m=>m!==base.value&&table.value?.rates[m]&&table.value?.rates[base.value]))
 function toggle(m:string){
  const list=active.value
  if(list.includes(m)&&list.length===1)return
@@ -34,7 +36,7 @@ async function update(){
 onMounted(()=>{
  try{
  const t=JSON.parse(localStorage.getItem('icm-rate-cache')||'null')
- if(t&&Object.keys(markets).every(m=>Number.isFinite(t.rates[m])&&t.rates[m]>0))table.value=t
+ if(t&&Object.keys(t.rates||{}).every(m=>Number.isFinite(t.rates[m])&&t.rates[m]>0))table.value=t
  }catch{}
  if(!table.value||Date.now()-table.value.checked>86400000)update()
 })
@@ -55,16 +57,16 @@ return function draw() {
     api,
     product
   } = props;
-  return <><section className={classes("box")}><h2>{product ? tr('Convert regular price', 'تحويل السعر الأساسي') : tr('Active currencies', 'العملات النشطة')}</h2>{!product ? <React.Fragment><p>{tr('Controls market menus, checkout and feeds. Turning a market off keeps its stock, shipping settings and prices. Save changes to publish.', 'يتحكم في القوائم والدفع والخلاصات. يتم الاحتفاظ بالأسعار والمخزون عند التعطيل. احفظ للتطبيق.')}</p><div className={classes("fxGrid")}>{each(markets, (c, m) => <label className={classes("check")}><input type="checkbox" disabled={active.value.length === 1 && active.value.includes(m)} checked={active.value.includes(m)} onChange={($event: any) => {
+  return <><section className={classes("box")}><h2>{product ? tr('Convert regular price', 'تحويل السعر الأساسي') : tr('Active currencies', 'العملات النشطة')}</h2>{!product ? <React.Fragment><p>{tr('Controls market menus, checkout and feeds. Turning a market off keeps its stock, shipping settings and prices. Save changes to publish.', 'يتحكم في القوائم والدفع والخلاصات. يتم الاحتفاظ بالأسعار والمخزون عند التعطيل. احفظ للتطبيق.')}</p><input type="search" placeholder="Find country or currency" value={query.value} onChange={e=>query.value=e.target.value}/><small>Missing exchange rates require manual prices.</small><div className={classes("fxGrid")} style={{maxHeight:360,overflow:'auto'}}>{each(Object.fromEntries(Object.entries(markets).filter(([m,c])=>[m,c,countries[m],...currencies[m]].join(' ').toLowerCase().includes(query.value.trim().toLowerCase()))), (c, m) => <label className={classes("check")}><input type="checkbox" disabled={active.value.length === 1 && active.value.includes(m)} checked={active.value.includes(m)} onChange={($event: any) => {
               toggle(m);
-            }} /><img width="24" src={'/flags/' + m.toLowerCase() + '.svg'} alt="" />{currencies[m][ar ? 1 : 0]} · {c}</label>)}</div><label>{tr('Default currency', 'العملة الافتراضية')}<UiSelect value={cfg.defaultMarket ?? ""} items={active.value.map(value => ({
+            }} /><img width="24" src={'/flags/' + m.toLowerCase() + '.svg'} alt="" />{countries[m]} · {currencies[m][ar ? 1 : 0]} · {c}</label>)}</div><label>{tr('Default currency', 'العملة الافتراضية')}<UiSelect value={cfg.defaultMarket ?? ""} items={active.value.map(value => ({
             value,
-            label: markets[value]
+            label: countries[value]+' · '+markets[value]
           }))} onValueChange={($event: any) => {
             cfg.defaultMarket = $event;
           }} /></label><h2>{tr('Exchange calculator', 'حاسبة الصرف')}</h2></React.Fragment> : null}<div className={classes("fxGrid")}><label>{tr('From', 'من')}<UiSelect value={base.value ?? ""} items={active.value.map(value => ({
             value,
-            label: markets[value]
+            label: countries[value]+' · '+markets[value]
           }))} onValueChange={($event: any) => {
             base.value = $event;
           }} /></label>{!product ? <label>{tr('Amount', 'المبلغ')}<input type="number" min="0" value={amount.value ?? ""} onChange={($event: any) => {

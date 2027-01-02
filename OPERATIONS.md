@@ -112,3 +112,11 @@ Alerts enables a permission button in the store footer. Visitors must choose to 
 - Sales → Orders → Create order. Choose a market before selecting products. Changing markets clears the current products and discount after confirmation. Search customer names or email addresses, or enter delivery details directly. Save draft to resume later from the same screen. Drafts do not reserve inventory. Calculate total checks the server quote. Place COD order asks for confirmation before creating the order and deducting stock.
 - Online store → Pages or Blog. Preview before publishing. The content editor supports bold, italic, headings and list items with plain-text formatting. Change visibility to Published and save to make content public. For products use Catalog → Products and check publishing status and selected markets.
 - Catalog and profile changes use the existing catalog revision. Refresh before retrying if another administrator has saved an update. Customer profiles and order drafts share the catalog storage limits.
+
+### International stores
+
+Languages has separate searchable lists for default language, default region, store time zone and Add language. Search by name or code. Selecting a default activates it on save. Only active languages are offered in content translation. The source and target must both be saved as active. Google Cloud coverage varies. Use manual translation for unsupported pairs. The full catalogue includes historical and uncommon languages and is not a set of pretranslated user interfaces.
+
+Markets and currencies supports country and currency search. Keep the markets you actually serve enabled. Existing stores keep their saved selection. A region alone does not configure shipping, tax, payment processing or carrier coverage. Add per-market product prices, inventory, policy links and a delivery fee before accepting orders. Enter prices manually when rates are missing. Antarctica has no assigned currency and checkout is disabled there. Online payment restrictions still apply.
+
+The data snapshot uses Debian iso-codes, ICU 76, and zoneinfo. See ISO-NOTICE.txt and ISO-LICENSE.txt. Regenerate with python world-data.py on a compatible system and review currency exceptions in world.mjs before releasing. Run node test-world.mjs in addition to npm test.

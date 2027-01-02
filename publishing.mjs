@@ -1,4 +1,5 @@
-export const languages={en:'English',ar:'العربية',ur:'اردو',hi:'हिन्दी',fr:'Français',es:'Español',de:'Deutsch',tr:'Türkçe',bn:'বাংলা',fa:'فارسی',id:'Indonesia',tl:'Filipino',ml:'മലയാളം',ta:'தமிழ்',ru:'Русский',zh:'中文'}
+import isoLanguages from './languages.json' with {type:'json'}
+export const languages={...isoLanguages,'zh-Hans':'Chinese (Simplified)','zh-Hant':'Chinese (Traditional)','pt-BR':'Português (Brasil)','pt-PT':'Português (Portugal)','es-419':'Spanish (Latin America)','en-US':'English (United States)','en-GB':'English (United Kingdom)','fr-CA':'Français (Canada)','pa-Arab':'Punjabi (Shahmukhi)','sr-Latn':'Serbian (Latin)',en:'English',ar:'العربية',ur:'اردو',hi:'हिन्दी',fr:'Français',es:'Español',de:'Deutsch',tr:'Türkçe',bn:'বাংলা',fa:'فارسی',id:'Indonesia',tl:'Filipino',ml:'മലയാളം',ta:'தமிழ்',ru:'Русский',zh:'中文'}
 export const legal=[
  ['contact','Contact us','Need help with an order? Email {{email}} with your order reference, country and a short description. Please do not include passwords or payment details.\n\nSupport hours: [hours and time zone]\nBusiness address: [registered address]\nTelephone: [support number]'],
  ['privacy','Privacy policy','{{store}} processes contact details, shipping addresses and order information to manage purchases and support requests.\n\nData sharing and international transfers\n[List providers, purposes and destinations.]\n\nRetention and rights\n[Set retention periods and local rights for each market.] Contact {{email}} for privacy requests.'],
@@ -58,5 +59,10 @@ export function sourceProduct(x){
 export function formatArticle(value){
  const text=String(value).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';')
  const inline=x=>x.replace(/\*\*([^*\n]+)\*\*/g,'<strong>$1</strong>').replace(/\*([^*\n]+)\*/g,'<em>$1</em>')
- return text.split('\n').map(line=>line.startsWith('## ')?'<h2>'+inline(line.slice(3))+'</h2>':line.startsWith('- ')?'<div>• '+inline(line.slice(2))+'</div>':'<div>'+inline(line||'&nbsp;')+'</div>').join('')
+ return text.split('\n').map(line=>{
+ const image=line.match(/^!\[([^\]]*)\]\((https:\/\/[^\s]+)\)$/)
+ if(image)return '<figure><img style="max-width:100%;height:auto" loading="lazy" src="'+image[2]+'" alt="'+image[1]+'"></figure>'
+ const link=line.match(/^\[([^\]]+)\]\((https:\/\/[^\s]+)\)$/)
+ if(link)return '<p><a style="display:inline-block;padding:12px 18px;background:#123f2c;color:white;border-radius:6px" href="'+link[2]+'">'+link[1]+'</a></p>'
+ return line.startsWith('## ')?'<h2>'+inline(line.slice(3))+'</h2>':line.startsWith('- ')?'<div>• '+inline(line.slice(2))+'</div>':'<div>'+inline(line||'&nbsp;')+'</div>'}).join('')
 }

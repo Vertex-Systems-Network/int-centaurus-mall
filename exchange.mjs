@@ -4,9 +4,10 @@ export function rateTable(data){
  const rates={}
  for(const [m,c] of Object.entries(markets)){
  const n=data.rates?.[c]
- if(!Number.isFinite(n)||n<=0)throw Error('Missing '+c)
+ if(!Number.isFinite(n)||n<=0)continue
  rates[m]=n
  }
+ if(!Object.keys(rates).length)throw Error("Missing rates")
  return {rates,at:data.time_last_update_unix*1000}
 }
 export function convert(n,source,target,table){

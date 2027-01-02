@@ -1,3 +1,4 @@
+import {legacy} from './world.mjs'
 import {deliveryConfig,delivery} from './workspace.mjs'
 import {publishing} from './publishing.mjs'
 import {unseal} from './vault.mjs'
@@ -32,8 +33,8 @@ export function settings(a={}){
  }
  out.name=out.name||'My store'
  out.defaultMarket=Object.hasOwn(markets,a.defaultMarket)?a.defaultMarket:'AE'
- out.activeMarkets=a.activeMarkets??Object.keys(markets)
- if(!Array.isArray(out.activeMarkets)||out.activeMarkets.length>6||new Set(out.activeMarkets).size!==out.activeMarkets.length||out.activeMarkets.some(m=>typeof m!=='string'||!Object.hasOwn(markets,m))||!out.activeMarkets.includes(out.defaultMarket))throw Error('Keep at least one active currency and choose an active default.')
+ out.activeMarkets=a.activeMarkets??(legacy.includes(out.defaultMarket)?[...legacy]:[out.defaultMarket])
+ if(!Array.isArray(out.activeMarkets)||out.activeMarkets.length>Object.keys(markets).length||new Set(out.activeMarkets).size!==out.activeMarkets.length||out.activeMarkets.some(m=>typeof m!=='string'||!Object.hasOwn(markets,m))||!out.activeMarkets.includes(out.defaultMarket))throw Error('Keep at least one active currency and choose an active default.')
  out.media=a.media??[]
  if(!Array.isArray(out.media)||out.media.length>500||out.media.some(u=>typeof u!=='string'||u.length>1500||!/^https:\/\//i.test(u)||new URL(u).protocol!=='https:'))throw Error('Use up to 500 HTTPS media links.')
  out.mediaMeta={}
@@ -79,7 +80,7 @@ export function settings(a={}){
 }
 export function quote(input,items,config,desk=false){
  const m=input.market
- if(!Object.hasOwn(markets,m)||!config.activeMarkets.includes(m)||(!(desk&&input.pos)&&!Object.hasOwn(config.shipping,m)))throw Error('Checkout is closed for this market.')
+ if(markets[m]==='XXX'||!Object.hasOwn(markets,m)||!config.activeMarkets.includes(m)||(!(desk&&input.pos)&&!Object.hasOwn(config.shipping,m)))throw Error('Checkout is closed for this market.')
  const round=x=>Number(x.toFixed(digits(m)))
  if(!Array.isArray(input.lines)||input.lines.length<1||input.lines.length>60)throw Error('Check your bag.')
  const lines=input.lines.map(([sku,n])=>{

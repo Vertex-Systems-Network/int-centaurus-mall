@@ -516,5 +516,18 @@
  "After 100 sends per subject aged 24 hours, use the leader for 90 days if click rates differ by at least two percentage points.": "بعد مرور 24 ساعة على إرسال 100 رسالة لكل عنوان، اعتمد العنوان المتصدر لمدة 90 يوماً إذا بلغ الفرق نقطتين مئويتين على الأقل.",
  "Leave blank to keep as draft.": "اتركه فارغاً للاحتفاظ بالمسودة.",
  "Choose an active target language": "اختر لغة ترجمة نشطة",
- "Check time zone": "تحقق من المنطقة الزمنية"
+ "Check time zone": "تحقق من المنطقة الزمنية",
+ "Add language": "إضافة لغة",
+ "Choose language": "اختر اللغة",
+ "Search by name or code": "البحث بالاسم أو الرمز",
+ "Find country or currency": "ابحث عن البلد أو العملة",
+ "Choosing a default also activates it. Set shipping and product prices before accepting orders.": "اختيار الإعداد الافتراضي يفعّله أيضاً. اضبط الشحن وأسعار المنتجات قبل قبول الطلبات.",
+ "Missing exchange rates require manual prices.": "أدخل الأسعار يدوياً عند غياب أسعار الصرف.",
+ "Manual translation is available for all listed languages. Google support depends on the language pair.": "تتوفر الترجمة اليدوية لجميع اللغات. يعتمد دعم جوجل على اللغتين المختارتين.",
+ "Add image block": "إضافة صورة",
+ "Image description": "وصف الصورة",
+ "Add button": "إضافة زر",
+ "Destination": "الوجهة",
+ "Worldwide activity · 5 minutes": "النشاط العالمي خلال 5 دقائق",
+ "No recent visits": "لا زيارات حديثة"
 }

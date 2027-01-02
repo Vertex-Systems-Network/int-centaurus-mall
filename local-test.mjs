@@ -9,7 +9,7 @@ await db.exec(readFileSync('schema.sql','utf8'))
 globalThis.sql=async (parts,...params)=>(await db.query(parts.reduce((s,x,i)=>s+'$'+i+x),params)).rows
 const src=readFileSync('live/main.mjs','utf8').replace("import {neon} from '@neondatabase/serverless'",'const neon=()=>globalThis.sql')
 const files={}
-for(const n of ['gb','ae','sa','om','kw','bh','qa'])files['/flags/'+n+'.svg']=fs.readFileSync('node_modules/flag-icons/flags/4x3/'+n+'.svg','utf8')
+for(const n of fs.readdirSync('node_modules/flag-icons/flags/4x3').filter(n=>/^[a-z]{2}\.svg$/.test(n)).map(n=>n.slice(0,2)))files['/flags/'+n+'.svg']=fs.readFileSync('node_modules/flag-icons/flags/4x3/'+n+'.svg','utf8')
 import fs from 'node:fs'
 const root='react/.output/public/'
 for(let n of fs.readdirSync(root,{recursive:true}))if(fs.statSync(root+n).isFile())files['/admin/'+n]=fs.readFileSync(root+n,'utf8')

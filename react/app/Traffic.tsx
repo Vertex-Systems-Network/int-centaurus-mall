@@ -1,5 +1,5 @@
+import {countries} from '../../world.mjs'
 import React from 'react'
-const positions={KW:[118,36],SA:[72,134],BH:[173,86],QA:[202,122],AE:[272,162],OM:[312,221]}
 const steps=['page_view','view_item','add_to_cart','begin_checkout','purchase']
 function sessions(events){
  const groups=new Map()
@@ -21,11 +21,9 @@ export function Traffic({events,days,truncated}){
  return <div className="stack">
  {truncated&&<p className="notice">The latest 1,000 events omit earlier activity. Comparisons may be incomplete.</p>}
  <div className="split">
- <section className="box"><h2>GCC activity · 5 minutes</h2><p>Approximate connection country · active sessions</p>
- <svg viewBox="0 0 380 268" role="img" aria-label="Gulf country activity diagram" style={{width:'100%',background:'#edf5f1',borderRadius:14}}>
- <path d="M0 0H120L130 46 102 61 142 88 150 124 180 147 202 131 220 158 277 166 310 132 324 176 380 204V268H0Z" fill="#eee5d4"/>
- {Object.entries(positions).map(([c,[x,y]])=><g key={c} transform={'translate('+x+' '+y+')'}><circle r={active(c)?23:17} fill={active(c)?'#114431':'#fff'} stroke="#b8aa8a"/><text textAnchor="middle" fontSize="12" fill={active(c)?'white':'#17442f'} y="-1">{c}</text><text textAnchor="middle" fontSize="12" fill={active(c)?'white':'#17442f'} y="12">{active(c)}</text></g>)}</svg>
- <p>Other or unknown · {active('Other')} · schematic view</p></section>
+ <section className="box"><h2>Worldwide activity · 5 minutes</h2><p>Approximate connection country · active sessions</p>
+ {[...new Set(live.map(r=>r.country||'Other'))].sort((a,b)=>active(b)-active(a)).map(k=><div className="line" key={k}><bdi>{countries[k]||k}</bdi><b>{active(k)}</b></div>)}
+ {!live.length&&<p>No recent visits</p>}</section>
  <section className="box"><h2>Ordered funnel</h2><p>Last {period/86400000} days compared with the preceding {period/86400000}. Each session must complete the steps in order.</p>
  {steps.map((k,i)=><div className="line" key={k}><span>{k.replaceAll('_',' ')}</span><b>{current.filter(s=>s.stage>i).length} vs {past.filter(s=>s.stage>i).length}</b></div>)}
  <p>One event filter applies to the timeline only. Whole sessions use the other filters.</p></section></div>

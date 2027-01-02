@@ -1,3 +1,4 @@
+import {markets} from './world.mjs'
 const text=(s,n)=>typeof s==='string'&&s.length<=n
 const list=(xs,n)=>Array.isArray(xs)&&xs.length<=n
 export function checkExtra(p,paths){
@@ -37,7 +38,7 @@ export function advancedConfig(a){
  }
  for(const p of profiles)if(p.name!==undefined){
  if(!list(p.addresses??[],5)||p.addresses?.some(a=>!a||!['address','city'].every(k=>text(a[k],300)&&a[k].trim())))throw Error('Check additional addresses')
- if(!['name','address','city','phone','company'].every(k=>text(p[k]??'',300))||!p.name.trim()||!/^\S+@\S+\.\S+$/.test(p.email)||!['AE','SA','KW','QA','BH','OM'].includes(p.market)||p.phone&&!/^\+?[0-9 -]{7,21}$/.test(p.phone))throw Error('Check customer name, email, market and phone.')
+ if(!['name','address','city','phone','company'].every(k=>text(p[k]??'',300))||!p.name.trim()||!/^\S+@\S+\.\S+$/.test(p.email)||!Object.hasOwn(markets,p.market)||p.phone&&!/^\+?[0-9 -]{7,21}$/.test(p.phone))throw Error('Check customer name, email, market and phone.')
  }
  const days=a.followDays??30
  if(!Number.isInteger(days)||days<1||days>730)throw Error('Choose 1–730 days')

@@ -1,3 +1,4 @@
+import {countries} from '../../world.mjs'
 import React,{useState,useEffect} from 'react'
 import {ArrowUp,Trash2,ShoppingBag,UserRound,Truck,Package,Save,FileText} from 'lucide-react'
 import {UiSelect} from './runtime'
@@ -5,7 +6,6 @@ import {markets,digits} from '../../shared.mjs'
 const names={name:'Full name',phone:'Phone number',email:'Email address',city:'City',address:'Street address',company:'Company (optional)'}
 const info=['name','email','phone','address','city']
 const buyer=x=>Object.fromEntries(info.map(k=>[k,x?.[k]||'']))
-const countries={AE:'United Arab Emirates',SA:'Saudi Arabia',KW:'Kuwait',QA:'Qatar',OM:'Oman',BH:'Bahrain'}
 const countriesList=Object.keys(markets).map(value=>({value,label:countries[value]+' · '+markets[value]}))
 export function Top({ar}){
  const [show,set]=useState(false)

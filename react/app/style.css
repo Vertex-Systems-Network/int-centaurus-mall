@@ -255,3 +255,6 @@ main .orderFilters>.uiSelect{width:100%}
 [dir=rtl] :is(input,textarea)[type=email],[dir=rtl] input[type=url],[dir=rtl] input[type=tel],[dir=rtl] code{direction:ltr;text-align:left;unicode-bidi:isolate}
 [dir=rtl] .workCard,[dir=rtl] .toolkit,[dir=rtl] th,[dir=rtl] td{text-align:start}
 [dir=rtl] .bar,[dir=rtl] .workCard label{letter-spacing:normal}
+header .langSwitch span{display:inline-flex;align-items:center;gap:5px}
+header .langSwitch{max-width:142px}
+@media(max-width:600px){header .langSwitch img{display:none}header .langSwitch{max-width:95px;padding-inline:6px}.toolrow .uiSelect bdi{white-space:normal;overflow-wrap:anywhere}}
